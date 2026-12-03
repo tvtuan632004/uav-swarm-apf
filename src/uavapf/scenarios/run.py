@@ -15,7 +15,14 @@ from pathlib import Path
 import numpy as np
 
 from uavapf.control import StallReset
-from uavapf.metrics import collision_mask, collision_stop, min_clearance, min_separation
+from uavapf.metrics import (
+    RunMetrics,
+    collision_mask,
+    collision_stop,
+    evaluate_run,
+    min_clearance,
+    min_separation,
+)
 from uavapf.paths import results_root
 from uavapf.scenarios.io import Scenario, load_scenario
 from uavapf.sim import Trajectory, simulate
@@ -34,6 +41,7 @@ class RunResult:
     min_separation: float
     final_slot_error: float
     files: dict[str, Path] = field(default_factory=dict)
+    metrics: RunMetrics | None = None
 
 
 def run_scenario(scenario: Scenario, out_dir: Path | str, *, animate: bool = True) -> RunResult:
@@ -79,6 +87,15 @@ def run_scenario(scenario: Scenario, out_dir: Path | str, *, animate: bool = Tru
         min_separation=min_separation(traj.p),
         final_slot_error=float(np.linalg.norm(traj.p[-1] - scenario.slots, axis=1).max()),
         files=files,
+        metrics=evaluate_run(
+            traj,
+            controller.slots_at(traj.t),
+            obstacles,
+            d_min=d_min,
+            eps_p=0.3,
+            a_max=scenario.sim.a_max,
+            final_slots=scenario.slots,
+        ),
     )
 
 

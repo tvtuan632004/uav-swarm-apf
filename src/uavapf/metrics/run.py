@@ -58,6 +58,7 @@ def evaluate_run(
     eps_p: float,
     a_max: float | None = None,
     t_max: float | None = None,
+    final_slots: ArrayLike | None = None,
 ) -> RunMetrics:
     """Compute every per-run metric of the paper for one trajectory.
 
@@ -67,8 +68,8 @@ def evaluate_run(
         Logged run (use ``log_every = 1`` for paper numbers).
     slots : array_like, shape (N, 3) or (K, N, 3)
         Formation slots p_i* in m: stationary (Assumption 3) or one set per logged
-        sample (moving centre, T13b). Completion time is measured to the last sample's
-        slots, the final formation.
+        sample (moving centre, T13b). By default completion time is measured to the
+        last sample's slots; pass ``final_slots`` if the run can stop before arrival.
     obstacles : ObstacleSet
         Static obstacles of the scenario.
     d_min : float
@@ -79,6 +80,9 @@ def evaluate_run(
         Acceleration limit used in the run, m/s²; ``None`` → saturation fraction 0.
     t_max : float, optional
         Deadline for success in s; defaults to the last logged time.
+    final_slots : array_like, shape (N, 3), optional
+        Destination slots in m. Specify these when the run may stop before the
+        moving reference reaches its destination.
     """
     slots = np.asarray(slots, dtype=np.float64)
     t, p, u = traj.t, traj.p, traj.u
@@ -98,8 +102,14 @@ def evaluate_run(
     collided = bool(np.any(clearance <= 0.0) or np.any(separation <= d_min))
 
     err = np.linalg.norm(p - slots, axis=2)  # (K, N)
-    final = slots if slots.ndim == 2 else slots[-1]
-    err_final = err if slots.ndim == 2 else np.linalg.norm(p - final, axis=2)
+    final = (
+        (slots if slots.ndim == 2 else slots[-1])
+        if final_slots is None
+        else np.asarray(final_slots, dtype=np.float64)
+    )
+    if final.shape != p.shape[1:] or not np.isfinite(final).all():
+        raise ValueError("final_slots must be finite with shape (N, 3)")
+    err_final = np.linalg.norm(p - final, axis=2)
     arrived = np.flatnonzero(np.all(err_final <= eps_p, axis=1))
     completion = float(t[arrived[0]] - t[0]) if arrived.size else math.inf
     deadline = duration if t_max is None else float(t_max)

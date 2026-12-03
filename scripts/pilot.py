@@ -63,7 +63,9 @@ def one_run(job: tuple) -> dict:
     traj = simulate(ctrl, scn.p0, scn.v0, scn.sim, stop=stop, reset=reset)
     wall = time.perf_counter() - t0
     slots_t = ctrl.slots_at(traj.t)  # (K, N, 3) moving, (N, 3) static
-    m = evaluate_run(traj, slots_t, geo, d_min=d_min, eps_p=EPS_P, a_max=a_max)
+    m = evaluate_run(
+        traj, slots_t, geo, d_min=d_min, eps_p=EPS_P, a_max=a_max, final_slots=scn.slots
+    )
     row = {
         "scenario": sid if variant is None else f"{sid}-{variant}",
         "method": method,

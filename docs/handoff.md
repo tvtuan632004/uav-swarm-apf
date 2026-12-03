@@ -1,7 +1,194 @@
-# Handoff log
+# Nhật ký bàn giao
 
-Newest entry on top. Every agent adds one entry before ending a session
-(format in AGENTS.md §5).
+Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
+(theo mẫu trong AGENTS.md §5).
+
+## 2026-12-03 · T13b đưa công việc hiện có lên GitHub · Codex → Claude
+- Done (Đã làm): rà soát mã nguồn, nhật ký và ba báo cáo T13b chưa commit;
+  chuẩn bị đưa toàn bộ thay đổi hiện có lên GitHub theo yêu cầu người dùng.
+- Tests (Kiểm thử): lần kiểm tra gần nhất trong cùng ngày đạt 312/312 bài test,
+  Ruff lint và định dạng; `git diff --check` đạt. Không chạy lại vì từ đó chỉ
+  sửa tài liệu bàn giao.
+- Open issues (Vấn đề còn mở): T13b chưa đạt nghiệm thu do một ca S1 va chạm;
+  tính hội tụ chưa xác nhận và D010 vẫn mâu thuẫn với `paper/main.tex`.
+- Next (Tiếp theo): sau khi đẩy commit, tiếp tục điều tra T13b và thống nhất
+  công thức với chủ bài báo trước khi coi nhiệm vụ hoàn tất.
+
+## 2026-12-03 · T13b bàn giao tiếng Việt · Codex → Claude
+- Done (Đã làm): chuyển phần giới thiệu và mục trạng thái mới nhất của nhật ký
+  sang tiếng Việt để người dùng đọc trực tiếp; không sửa mã nguồn hay bài test.
+- Tests (Kiểm thử): không chạy lại vì chỉ sửa tài liệu; `git diff --check` đạt.
+- Open issues (Vấn đề còn mở): T13b và các thay đổi chưa commit vẫn như mục ngay dưới.
+- Next (Tiếp theo): rà soát mục trạng thái T13b bên dưới trước khi tiếp tục công việc.
+
+## 2026-12-03 · T13b kiểm tra tiếp tục · Codex → Claude
+- Done (Đã làm): đọc các thay đổi T13b chưa commit, đặc tả, kế hoạch và báo cáo
+  kiểm chứng RK4. Không sửa mã nguồn hay bài test. Thư mục làm việc đã có thay
+  đổi từ đầu phiên, nên cần rà soát phần việc đó trước khi triển khai tiếp.
+- Tests (Kiểm thử): 312/312 bài test đạt (`uv run --offline --locked pytest -q
+  --basetemp .pytest_tmp/codex/resume-20261203`); kiểm tra Ruff và định dạng
+  đều đạt. Đã dùng `.venv-codex`, `.pytest_tmp/codex` và `.uv-cache-codex`.
+  Pytest cảnh báo không truy cập được `.pytest_cache`.
+- Open issues (Vấn đề còn mở): pilot T13b trước đó ghi nhận một vụ va chạm ở
+  S1 với a_max=5 m/s². Chưa xác nhận được tính hội tụ; D010 vẫn mâu thuẫn với
+  `paper/main.tex`. Các thay đổi hiện có chưa được commit.
+- Next (Tiếp theo): người dùng rà soát và commit phần việc hiện có; sau đó
+  tiếp tục điều tra an toàn/hội tụ của T13b và giải quyết mâu thuẫn với bài báo.
+
+## 2026-11-17 · T13b RK4 validation · Codex → Claude
+- Done: instrumented RK4 stages and compared S1 at dt=0.01, 0.005, 0.0025 and
+  0.00125, plus a pre-reset window at dt=0.000625. Fixed `sim/core.py` so `stop`
+  is called on the final step as T03 specifies; this does not explain S1 collision.
+  Full evidence in `docs/t13b-rk4-validation-report.md`, data outside the repo in
+  `C:\Setup\UAV-RK4-validation-20261116` and `C:\Setup\UAV-RK4-refined-20261117`.
+- Tests: T03 35/35, T13b 17/17, full suite 312/312, no skips; Ruff check and
+  format passed. Independent stage/stop check failed before fix and passed after.
+  Pytest warned that `.pytest_cache` was inaccessible; isolated basetemps worked.
+- Pilot: 168 unique runs after fix in `C:\Setup\UAV-RK4-pilot-20261117\pilot`;
+  APF S1–S4 at a_max=5 has 1 collision (S1-medium N=10 seed=0), 15 arrivals
+  independently checked with speed, and 14 timeouts. S3-U has no arrivals.
+- Open issues: T13b remains below acceptance; stage observations and smaller dt
+  do not establish continuous-time safety or full convergence. S5 unsaturated
+  groups N=10 exhibit numerical blow-up. D010 and paper Remark 2 remain inconsistent.
+- Next: further event-aware convergence and saturation feasibility study, then
+  independent review and a justified numerical/controller proposal; resolve paper.
+
+## 2026-11-16 · T13b conclusion review · Codex → Claude
+- Done: rechecked the recorded six S1 runs, scenario-demo outcomes and T13b acceptance;
+  summarized safety, task completion, numerical sensitivity and next investigation.
+- Tests: not rerun (review of existing results); previous run passed 312/312 and lint.
+- Open issues: S1 pilot collision violates acceptance; cause and convergence remain
+  unresolved, as does the D010/paper discrepancy. The S3-U example does not finish.
+- Next: measure RK4 stages and convergence, assess saturation and resets, then rerun
+  acceptance under unchanged criteria after an evidence-supported fix.
+
+## 2026-11-16 · T13 scenario animations · Codex → Claude
+- Done: generated and rendered one APF run for each of the nine S1–S5 variants
+  (N=5, seed=0, a_max=5), with symbolic drone icons and colored trajectory trails.
+  Gallery, GIFs, PNGs, scenarios and trajectories are in
+  `C:\Setup\UAV-T13b-S1-analysis-20261116\all-scenarios-demo-20261116-b`.
+  Display is a top-down projection; icons do not represent simulated attitude.
+- Tests: visual outputs checked; no test suite run (no product-code changes).
+- Open issues: examples show their actual outcomes, including collisions and timeouts;
+  T13b safety and paper discrepancy remain unresolved.
+- Next: continue the investigation in the preceding handoff.
+
+## 2026-11-16 · T13b S1 drone visualization · Codex → Claude
+- Done: rendered the recorded S1 capped trajectory with symbolic quadcopter icons and
+  colored trails for all UAVs in `C:\Setup\UAV-T13b-S1-analysis-20261116\drone-demo-20261116`.
+  Icons have fixed orientation because the simulated model does not provide attitude.
+- Tests: no suite run (visualization only); GIF checked separately. No simulation or
+  product-code changes.
+- Open issues: T13b safety, convergence, completion and paper discrepancy unchanged.
+- Next: continue the investigation in the preceding handoff.
+
+## 2026-11-16 · T13b S1 demo opening · Codex → Claude
+- Done: requested Windows open the existing S1 comparison GIF for the user; the
+  file exists. No simulation or product-code changes.
+- Tests: not run (opening an existing visualization only).
+- Open issues: T13b validation findings remain unchanged; display in the user's
+  associated image application has not been independently confirmed.
+- Next: continue the investigation in the preceding handoff.
+
+## 2026-11-16 · T13b S1 visual demo · Codex → Claude
+- Done: rendered synchronized S1 comparison and full uncapped GIFs from the previously
+  recorded dt=0.01 trajectories, under `C:\Setup\UAV-T13b-S1-analysis-20261116\visual-demo-20261116`.
+  No new simulation or product-code changes.
+- Tests: no test suite run (visualization only); GIF output checked separately.
+- Open issues: T13b remains incomplete; the collision, dt sensitivity, mission failure,
+  and D010/Remark 2 discrepancy remain as in the preceding handoff.
+- Next: investigate convergence, saturation and reset behavior as previously recorded.
+
+## 2026-11-16 · T13b S1 diagnosis · Codex → Claude
+- Done: reproduced S1-medium APF N=10 seed=0 with and without a_max=5 at dt=0.01,
+  0.005, 0.0025, log_every=1; recorded reset events, forces and requested/applied
+  commands, trajectories and plots. Details in `docs/t13b-s1-analysis-report.md`;
+  data in `C:\Setup\UAV-T13b-S1-analysis-20261116\run-20261116`.
+- Tests: 17/17 tracking and 312/312 full suite passed, 0 skipped, with distinct
+  `--basetemp` directories; `uv run --locked ruff check .` and
+  `uv run --locked ruff format --check .` passed.
+- Open issues: at dt=0.01 the capped run hits obstacle 7 with UAV 9 at 22.19 s;
+  at dt=0.005 and 0.0025 no sampled collision but the mission still times out. All
+  three uncapped runs also time out. Safety is dt-sensitive; causality and convergence
+  remain unresolved. T13b is not complete. `paper/main.tex:412,789–797` versus
+  D010/spec/`control/apf.py:235` remains an unresolved moving-slot/final-slot formula
+  conflict; no related formula or paper was changed.
+- Next: inspect RK4 stages and convergence, assess saturation feasibility and reset
+  counterfactuals in separate work; obtain paper-owner resolution of D010 vs Remark 2.
+
+## 2026-11-16 · T13b validation · Codex → Claude
+- Done: checked tracking, D009/D010, reset, B1, YAML, generator and metrics against
+  the spec; wired `run_scenario` to tracking metrics and supplied actual final slots
+  for completion metrics in the runner and pilot. Reproduced the S1 collision; details,
+  full APF/B1 table and artifacts are in `docs/t13b-validation-report.md`.
+- Tests: 17/17 tracking and 312/312 full suite passed, 0 skipped; `uv sync --locked`,
+  `uv run --locked ruff check .` and `uv run --locked ruff format --check .` passed.
+  The initial sandbox run had 18 temp-directory permission errors; approved rerun passed.
+- Pilot: 168 unique runs, `uv run --locked python scripts/pilot.py --seeds 3 --n 5 10
+  --workers 2`; CSV in `C:\Setup\UAV-T13b-validation-final-20261116\pilot\pilot.csv`.
+  Each cell has 6 runs; below are success / collision rates (APF, B1):
+
+  | Scenario | a_max | APF success / collision | B1 success / collision |
+  |---|---:|---:|---:|
+  | S1-medium | 5 | 1/6 / 1/6 | 2/6 / 4/6 |
+  | S1-medium | ∞ | 1/6 / 0/6 | 2/6 / 4/6 |
+  | S2 | 5 | 5/6 / 0/6 | 0/6 / 0/6 |
+  | S2 | ∞ | 5/6 / 0/6 | 0/6 / 0/6 |
+  | S3-line | 5 | 6/6 / 0/6 | 4/6 / 2/6 |
+  | S3-line | ∞ | 6/6 / 0/6 | 5/6 / 1/6 |
+  | S3-u | 5 | 0/6 / 0/6 | 0/6 / 0/6 |
+  | S3-u | ∞ | 0/6 / 0/6 | 0/6 / 0/6 |
+  | S4 | 5 | 3/6 / 0/6 | 0/6 / 0/6 |
+  | S4 | ∞ | 3/6 / 0/6 | 0/6 / 0/6 |
+  | S5-groups | 5 | 3/6 / 3/6 | 3/6 / 3/6 |
+  | S5-groups | ∞ | 3/6 / 3/6 | 3/6 / 3/6 |
+  | S5-swap | 5 | 1/6 / 5/6 | 0/6 / 6/6 |
+  | S5-swap | ∞ | 6/6 / 0/6 | 0/6 / 6/6 |
+
+- Open issues: T13b is **not complete**: S1-medium APF N=10 seed=0 hits an obstacle
+  at 5 m/s²; S3-u does not complete despite no collisions. S5-groups unsaturated
+  APF N=10 has numerical blow-ups. Paper `main.tex:412,789–797` uses moving p* in
+  g and its moving-U_r cross term, while D010, spec and `control/apf.py:235` use the
+  final slot; the formula discrepancy is unresolved and was not edited.
+- Next: reconcile the paper with D010, investigate the saturated S1 failure without
+  weakening the pilot, and have Claude independently review the implementation.
+
+## 2026-11-16 · status vs base demo · Codex → Claude
+- Done: compared the current project with `scripts/base_demo.py` for the user's status
+  question; no source or test changes.
+- Tests: 312/312 green (`uv run --locked pytest -q`); `uv run --locked ruff check .`
+  and `uv run --locked ruff format --check .` passed in the isolated Codex environment.
+- Open issues: T13b still needs an independent review and a fresh tracking pilot; S1 pilot
+  collision and S3-U failures remain. B2–B5 and main experiments are not implemented.
+- Next: review T13b, rerun the pilot, then continue with baseline and experiment tasks.
+
+## 2026-11-11 · local verification · Codex → Claude
+- Done: checked the current project on Windows using the isolated Codex environment and temporary directory; no source or test changes.
+- Tests: 312/312 green (uv run --locked pytest -q); uv run --locked ruff check . and uv run --locked ruff format --check . passed.
+- Open issues: GitHub Actions jobs were blocked by account billing; T13b still needs independent review and a fresh pilot, including the S1 acceptance discrepancy and paper wording.
+- Next: continue the T13b review and pilot; the account owner can address GitHub billing separately.
+
+
+## 2026-11-11 · T01 CI diagnosis · Codex → Claude
+- Done: inspected GitHub Actions run 43057213509 for commit 1c2df31; both Windows and Ubuntu jobs were blocked before starting by an account billing issue, according to GitHub annotations.
+- Tests: CI did not start; no local tests run during diagnosis.
+- Open issues: the account owner must resolve the GitHub billing restriction; this run does not establish whether CI tests pass.
+- Next: after billing is resolved, rerun failed jobs and inspect the results.
+
+
+## 2026-11-11 · Git error inquiry · Codex → Claude
+- Done: checked local Git status and diff; only the previous status-check handoff is modified and Git reported no local status error.
+- Tests: not run (Git status check only); git diff --check passed.
+- Open issues: the user's actual Git error and triggering command are not yet known.
+- Next: inspect the exact error and command supplied by the user.
+
+
+## 2026-11-11 · GitHub status · Codex → Claude
+- Done: checked local Git remote, branch status, and running Git processes for the user.
+- Tests: not run (status check only).
+- Open issues: remote-tracking information reflects the last local update; no network check was made.
+- Next: continue T13b verification and review as in the preceding handoff.
+
 
 ## 2026-11-11 · T13b GitHub upload · Codex → Claude
 - Done: on the user's explicit request, committed the current T13b working tree and

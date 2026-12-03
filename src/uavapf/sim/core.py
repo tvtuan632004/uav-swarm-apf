@@ -278,7 +278,8 @@ def simulate(
         if v_max is not None:
             v = saturate_norm(v, v_max)
         a = accel(t, p, v)  # first stage of the next step == logged command
-        last = step == n_steps or (stop is not None and bool(stop(t, p, v)))
+        stopped = stop is not None and bool(stop(t, p, v))
+        last = step == n_steps or stopped
         if last or step % stride == 0:
             t_log[k], p_log[k], v_log[k], u_log[k] = t, p, v, a
             k += 1
