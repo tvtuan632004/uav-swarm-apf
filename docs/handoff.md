@@ -3,6 +3,20 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-03 · Báo cáo đọc lại repo · Codex → Claude
+- Done (Đã làm): viết `docs/repo-onboarding-report.md` bằng tiếng Việt từ code,
+  paper, spec, plan và các báo cáo; phân biệt kết quả hiện tại với pilot lịch sử,
+  nêu mâu thuẫn D010/paper và hai sơ đồ pipeline/lộ trình. Không sửa code,
+  tests, dependency hay công thức paper; không commit/push.
+- Tests (Kiểm thử): 312/312 đạt trên HEAD `c144707` với `uv run --offline
+  --locked pytest -q --basetemp .pytest_tmp/codex/onboarding-20261203
+  -p no:cacheprovider`; không chạy pilot. Kiểm tra tài liệu bằng `git diff --check`.
+- Open issues (Vấn đề còn mở): dữ liệu CSV pilot nằm ngoài repo nên chưa kiểm toán
+  lại; T13b còn một ca S1 va chạm, S3-U không hoàn thành, và D010 chưa khớp paper.
+  Chưa đọc toàn văn năm tài liệu gốc để thẩm định tính mới/baseline.
+- Next (Tiếp theo): người dùng đọc báo cáo, cùng chốt công thức tracking,
+  định nghĩa thành công và thứ tự kiểm chứng trước khi triển khai tiếp.
+
 ## 2026-12-03 · T13b đưa công việc hiện có lên GitHub · Codex → Claude
 - Done (Đã làm): rà soát mã nguồn, nhật ký và ba báo cáo T13b chưa commit;
   chuẩn bị đưa toàn bộ thay đổi hiện có lên GitHub theo yêu cầu người dùng.
