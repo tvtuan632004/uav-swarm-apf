@@ -12,12 +12,16 @@ restrict the grid; --tag is appended to the CSV name so runs do not overwrite ea
 --preset NAME sets all four law options at once (T13g, uavapf.control.presets; it cannot be
 combined with --obstacle-damping, --goal-cap, --gyro-frame or --attraction-cap);
 --random-geometry draws the S3/S4 geometry from the seed (T13g, D016).
+--methods b4 adds baseline B4, the centralised HOCBF-QP (T15a, D017); --deadlock-gain and
+--barrier set its k_p and barrier. Its CSV columns solver_failures, solver_inaccurate,
+max_slack and call_ms_swarm (mean time of one controller call for the whole swarm, ms)
+are empty for the other methods.
 
 Run: uv run python scripts/pilot.py [--seeds 3] [--n 5 10] [--workers 2] [--static]
         [--obstacle-damping absolute|relative] [--goal-cap inf] [--gyro-frame relative]
         [--scenarios S1-medium S2 ...] [--methods apf b1] [--a-max 5 inf] [--tag NAME]
         [--attraction-cap inf] [--seed-start 0] [--dt 0.01] [--preset proposed]
-        [--random-geometry]
+        [--random-geometry] [--deadlock-gain 0] [--barrier hocbf|braking]
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from uavapf.baselines import KhatibController
+from uavapf.baselines import HOCBFConfig, HOCBFController, KhatibController
 from uavapf.control import PRESETS, APFController, StallReset, TrackingController, law_preset
 from uavapf.metrics import collision_mask, evaluate_run, run_outcome
 from uavapf.paths import ensure_dir, results_root
@@ -66,7 +70,7 @@ def arrived_fraction(p_last: np.ndarray, slots: np.ndarray, eps_p: float = EPS_P
 
 def one_run(job: tuple) -> dict:
     (sid, variant, method, n, seed, a_max, static, damping, goal_cap, gyro, att_cap, dt) = job[:12]
-    preset, random_geometry = job[12:]
+    preset, random_geometry, deadlock_gain, barrier = job[12:]
     params = dataclasses.replace(GeneratorParams(), a_max=a_max, random_geometry=random_geometry)
     if static:
         params = dataclasses.replace(params, ref_speed=None)
@@ -89,6 +93,10 @@ def one_run(job: tuple) -> dict:
     elif method == "apf":
         ctrl = APFController(scn.slots, scn.edges, scn.obstacles, cfg)
         reset = StallReset(ctrl)
+    elif method == "b4":  # T15a / D017: centralised HOCBF-QP, no reset
+        b4_cfg = HOCBFConfig(d_min=d_min, deadlock_gain=deadlock_gain, barrier=barrier)
+        ctrl = HOCBFController(scn.slots, scn.obstacles, b4_cfg, scn.reference, a_max=a_max)
+        reset = None
     else:
         ctrl = KhatibController(scn.slots, scn.obstacles, path=scn.reference)
         reset = None
@@ -120,6 +128,13 @@ def one_run(job: tuple) -> dict:
         "preset": preset if method == "apf" else "",
         "random_geometry": random_geometry,
         "arrived_fraction": arrived_fraction(traj.p[-1], scn.slots),  # T13g
+        "deadlock_gain": deadlock_gain if method == "b4" else "",
+        "barrier": barrier if method == "b4" else "",
+        "solver_failures": ctrl.failures if method == "b4" else "",
+        "solver_inaccurate": ctrl.inaccurate if method == "b4" else "",
+        "max_slack": ctrl.max_slack if method == "b4" else "",
+        # mean wall time of ONE controller call for the WHOLE swarm (build + solve), ms
+        "call_ms_swarm": 1e3 * ctrl.call_time / max(ctrl.calls, 1) if method == "b4" else "",
         **m.as_dict(),
         "max_speed": float(np.linalg.norm(traj.v, axis=-1).max()),
         "wall_s": wall,
@@ -149,7 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="omega x e (relative, default) or omega x v (absolute) under tracking (D014)",
     )
     ap.add_argument("--scenarios", nargs="+", choices=CASE_NAMES, default=CASE_NAMES)
-    ap.add_argument("--methods", nargs="+", choices=("apf", "b1"), default=["apf", "b1"])
+    ap.add_argument("--methods", nargs="+", choices=("apf", "b1", "b4"), default=["apf", "b1"])
     ap.add_argument("--a-max", nargs="+", default=["5", "inf"], help="m/s², or inf")
     ap.add_argument("--tag", default="", help="suffix of the CSV file name")
     ap.add_argument("--attraction-cap", type=float, default=None, help="F in m/s² (D015; inf)")
@@ -159,6 +174,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--random-geometry", action="store_true", help="seeded random S3/S4 geometry (D016)"
     )
+    ap.add_argument("--deadlock-gain", type=float, default=0.0, help="B4 k_p (T15a)")
+    ap.add_argument("--barrier", choices=("hocbf", "braking"), default="hocbf", help="B4 barrier")
     return ap
 
 
@@ -206,6 +223,8 @@ def main() -> None:
             args.dt,
             args.preset or "",
             args.random_geometry,
+            args.deadlock_gain,
+            args.barrier,
         )
         for sid, var in cases
         for method in args.methods
@@ -227,6 +246,10 @@ def main() -> None:
             name = name.replace(".csv", f"_acap{law['attraction_cap']:g}.csv")
     if args.random_geometry:
         name = name.replace(".csv", "_randgeo.csv")
+    if "b4" in args.methods and args.deadlock_gain != 0:
+        name = name.replace(".csv", f"_kp{args.deadlock_gain:g}.csv")
+    if "b4" in args.methods and args.barrier != "hocbf":
+        name = name.replace(".csv", f"_{args.barrier}.csv")
     if args.dt is not None:
         name = name.replace(".csv", f"_dt{args.dt:g}.csv")
     if args.tag:
@@ -240,15 +263,16 @@ def main() -> None:
         writer.writerows(rows)
 
     print(f"{len(rows)} runs -> {out}\n")
-    print(
-        f"{'scenario':<11} {'a_max':>5} | {'APF succ':>8} {'coll':>5} {'tout':>5} {'e_F':>6}"
-        f" {'v_max':>6} | {'B1 succ':>7} {'coll':>5} {'tout':>5} {'e_F':>6} {'v_max':>6}"
+    head = " | ".join(
+        f"{m.upper() + ' succ':>8} {'coll':>5} {'tout':>5} {'e_F':>6} {'v_max':>6}"
+        for m in args.methods
     )
+    print(f"{'scenario':<11} {'a_max':>5} | {head}")
     for sid, var in cases:
         name = sid if var is None else f"{sid}-{var}"
         for a_max in ("inf" if a is None else str(a) for a in a_maxes):
             cells = []
-            for method in ("apf", "b1"):
+            for method in args.methods:
                 sel = [
                     r
                     for r in rows
@@ -264,7 +288,7 @@ def main() -> None:
                 ef = np.mean([r["formation_error"] for r in clean]) if clean else float("nan")
                 vmax = np.median([r["max_speed"] for r in clean]) if clean else float("nan")
                 cells.append(f"{succ:>8.0%} {coll:>5.0%} {tout:>5.0%} {ef:>6.2f} {vmax:>6.1f}")
-            print(f"{name:<11} {a_max:>5} | {cells[0]} | {cells[1]}")
+            print(f"{name:<11} {a_max:>5} | {' | '.join(cells)}")
     print("\ne_F (m) and v_max (median, m/s) over collision-free runs only.")
 
 

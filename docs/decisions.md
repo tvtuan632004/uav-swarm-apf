@@ -2,6 +2,13 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-23 · D017 (PROPOSED) · Baseline B4: centralised HOCBF-QP with OSQP
+`baselines.HOCBFController`: capped-attraction tracking (k_a 1, F 2, K 1.6; no T1–T4) filtered
+by one QP per call, min ½‖u − u_nom‖² + ½·1e4‖s‖², rows b̈ + 3ḃ + 2b ≥ −slack (8 nearest
+obstacles, all pairs, margins 0.1 m), input octagon inside ‖u_i‖ ≤ a_max. Options: "braking"
+barrier (Wang et al. 2017, eqs. (3), (6)), smooth left deadlock perturbation k_p. A failed
+solve brakes at a_max. No reset; every gain is a config field (T17, same budget).
+
 ## 2026-12-23 · D016 (PROPOSED) · Seeded random S3/S4 geometry; law preset "proposed"
 `GeneratorParams.random_geometry` (default False: every scenario bit-for-bit unchanged) draws
 from the scenario rng, before the start noise: S3-line radius U(1, 2), shift U(±3)×U(±1) m;

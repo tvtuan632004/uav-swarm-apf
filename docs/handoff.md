@@ -3,6 +3,99 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T15a baseline B4: HOCBF-QP tập trung (OSQP) · Claude → Codex (review)
+- Lưu ý: T13f, T13g và T15a đều do Claude viết, nên review dưới đây không thật sự độc lập.
+- Bước 1, review T13f + T13g (`git diff 799f5c4 1971ada`, chỉ src và scripts, AGENTS.md §7):
+  - blocking: không có. should fix: không có.
+  - nit: `scripts/pilot.py:68-69` (bản 1971ada) job là tuple vị trí 14 phần tử (nay 16), dễ
+    nhầm thứ tự; nên đổi sang dict hoặc dataclass.
+  - nit: `scripts/pilot.py:71` (bản 1971ada) với `--static`, cột preset vẫn ghi "proposed"
+    nhưng obstacle_damping và gyro_frame không được dùng (APF tĩnh). Nên ghi rõ trong docstring.
+  - nit (đã biết): `src/uavapf/scenarios/generate.py:291` chặn theo điểm xuất phát danh nghĩa
+    (3/5400 trường hợp không chặn từ điểm thực); `scripts/diagnose_stuck.py:105` chỉ tìm rào
+    trên mặt ngang.
+  - Dấu và đơn vị: lực trần −k_a x/q và khối Hessian (k_a/q)(I − xxᵀ/(l²q²)) đúng (đã tính lại
+    ở T13g). Verdict: **approve**.
+- Kiểm bài báo: đọc PDF Wang, Ames, Egerstedt 2017 (T-RO 33(3)), dùng pypdf trong môi trường
+  tạm, không thêm vào repo.
+  - Eq. (6): h_ij = √(2(α_i + α_j)(‖Δp_ij‖ − D_s)) + Δp_ijᵀΔv_ij/‖Δp_ij‖.
+  - Eq. (3): ḣ + γh³ ≥ 0 (κ = γh³).
+  - Eq. (7) là cùng hàng đó nhân với ‖Δp‖ (đã tự suy lại). Vật cản dùng 2α_i. Vậy a_b cho vật
+    cản và 2a_b cho cặp là đúng như prompt.
+  - Khác biệt cần biết: bài báo dùng ‖u_i‖_∞ ≤ α_i (mặt phẳng); ở đây a_b = 0,85 a_max nhỏ hơn
+    bán kính nội tiếp hình bát giác (0,878 a_max).
+  - Mục VII (deadlock): δ⊥ = k_δ [0 1; −1 0] û_i và được gọi là "nhiễu pháp tuyến về bên trái".
+    Đọc theo hàng, ma trận này quay û sang **phải**; chữ trong bài và câu "chuyển động theo
+    chiều kim đồng hồ" lại nghĩa là trái. Code dùng trái, (−u_y, u_x), như prompt.
+- Done (Đã làm): spec `docs/specs/T15a-b4-hocbf.md`; `src/uavapf/baselines/hocbf.py`:
+  - `HOCBFConfig`: mọi hệ số là trường cấu hình. `HOCBFController(slots, obstacles, config,
+    path, a_max=...)`, có `nominal`, `build_qp`, `solve` và các bộ đếm calls, failures,
+    inaccurate, max_slack, call_time.
+  - Nominal: c̈ − ∇U_a (attraction trần, k_a 1, F 2) − 1,6(v − ċ), cộng nhiễu trái trơn
+    k_p·exp(−(|v|/0,3)²) khi k_p > 0.
+  - QP một lần cho cả đội, đúng hàm mục tiêu và các hàng trong prompt: 8 vật cản gần nhất, mọi
+    cặp, slack s_i (cặp dùng s_i + s_j), "hocbf" mặc định với k1 = 1, k2 = 2, có số hạng cong
+    vᵀ∇²ρ v; tùy chọn "braking".
+  - Giới hạn đầu vào: bát giác 0,95 cos(π/8) a_max và |u_z| ≤ 0,3 a_max, nên
+    ‖u‖ ≤ 0,9962 a_max.
+  - Một mẫu thưa cố định (giữ số 0 cấu trúc), cập nhật giá trị, warm start; OSQP 1.1.3,
+    eps 1e-5, max_iter 4000, polishing tắt.
+  - Giải thất bại (trạng thái khác solved / solved inaccurate, hoặc nghiệm không hữu hạn): hãm
+    −a_max v/|v| và đặt lại warm start. Không có reset.
+  - Từ chối trụ có nắp như APF.
+  - `uv add osqp` (pyproject, uv.lock).
+  - `scripts/pilot.py`: method `b4`, `--deadlock-gain`, `--barrier`; cột `deadlock_gain`,
+    `barrier`, `solver_failures`, `solver_inaccurate`, `max_slack`, `call_ms_swarm` (thời
+    gian trung bình **một lần gọi controller cho cả đội**, ms). Bảng tóm tắt in theo các
+    method được chọn.
+  - D017 PROPOSED; `docs/plan.md`: thêm T15a, T13h dời sau T15a và dùng D018.
+- Tests (Kiểm thử): 533/533 đạt, 0 skip (`uv run --offline pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t15a-full`, `.venv-codex`); `ruff check .` và `ruff format
+  --check .` sạch (79 file). 18 test mới:
+  - Xa mọi thứ thì u = u_nom. Mỗi hàng chắn (cầu, trụ, cặp; cả hocbf và braking) khớp b̈, ḃ
+    sai phân trên khoảng hở thật, rtol 1e-5.
+  - KKT tương đối < 1e-4 và khớp SciPy SLSQP (1e-3) trên trạng thái vừa phải.
+  - ‖u‖ ≤ a_max và có chạm giới hạn. Giải thất bại thì hãm.
+  - Đối đầu cầu và đối đầu cặp với a_max 2 và 5, cả hai loại chắn: không va chạm, 0 lần thất
+    bại. Hai lần chạy mới cho kết quả giống hệt. Kiểm cột pilot.
+  - Gài lỗi thử (đều bị bắt): đổi dấu số hạng cong (2 fail); hệ số cặp trên u_j sai dấu
+    (6 fail); braking cho cặp dùng a_b thay 2a_b (1 fail); nhiễu deadlock quay phải (1 fail).
+- Pilot (b4, random geometry, a_max = 5, wedge; dữ liệu `C:\Setup\UAV-T15a-20261223\pilot\`).
+  Thành công/va chạm/hết giờ, số agent tới slot:
+  | ô | k_p = 0 | k_p = 1 |
+  |---|---|---|
+  | S1-medium N=5 / N=10 (seed 16–23) | 8/0/0 · 8/0/0 | 8/0/0 · 8/0/0 |
+  | S3-line N=5 / N=10 (seed 0–2) | 3/0/0 · 3/0/0 | 3/0/0 · 3/0/0 |
+  | S4 N=5 (seed 0–7) | 0/0/8, tới 28/40 | 0/0/8, tới 30/40 |
+  | S4 N=10 (seed 0–7) | 0/0/8, tới 56/80 | 0/0/8, tới 61/80 |
+  - **Khớp hoàn toàn** với nguyên mẫu của người dùng (S1 16/0/0, S3-line 6/0/0, S4 0/0/16;
+    số agent tới ở S4 khớp cả bốn).
+  - Không va chạm: khoảng hở nhỏ nhất 0,100 m (đúng lề), khoảng cách cặp nhỏ nhất 0,638 m,
+    bão hòa 0 %.
+  - Giải thất bại: 1 lần gọi (k_p = 0, S4 N=10 seed 5), 0 ở k_p = 1; không có "inaccurate";
+    slack lớn nhất 6,0e-4.
+  - Thời gian một lần gọi cho cả đội: trung bình 0,34 ms (N=5), 0,43–0,46 ms (N=10), tối đa
+    0,52 ms. Đo khi 4 tiến trình chạy song song.
+  - Thay đổi theo cặp k_p 0 → 1 (chỉ ở S4, đều vẫn hết giờ): tốt lên ở 8 lượt; **xấu đi ở
+    1 lượt: S4 N=5 seed 6, 4 → 3 agent tới**.
+- Hồi quy và điểm xấu: không có hồi quy với code cũ (B4 là method mới; method cũ không đổi,
+  533 test cũ và mới đều đạt). B4 cũng kẹt ở S4 (0/16 thành công) như APF.
+- Open issues:
+  - Trên trạng thái ngẫu nhiên khắc nghiệt (tốc độ 1,5 m/s, cách vật cản 0,25 m), OSQP đạt
+    max_iter = 4000 ở khoảng 15 % (hocbf) và 6 % (braking) số QP. Đó đều là QP có slack hoạt
+    động (rào không thỏa được trong giới hạn đầu vào); giải nguội thì hội tụ sau
+    4000–17 000 vòng.
+  - Trên trạng thái vừa phải: 1/200 mỗi loại chắn. Trong vòng kín: 0 lần thất bại ở 6 lượt
+    thử (N = 10); pilot 76 lượt tổng cộng 1 lần gọi thất bại (mỗi lượt 1–2·10⁴ lần gọi).
+  - Đổi biến slack σ = √w s (cùng QP) không giúp. Đã giữ đúng eps và max_iter theo prompt,
+    không chỉnh.
+  - Tùy chọn braking chưa chạy trong pilot (không có trong prompt).
+  - Code vẫn khác `paper/main.tex` ở D012–D017 (đều PROPOSED). main.tex §B4 chỉ nói "HOCBF-QP
+    lọc formation attraction"; chi tiết (lề, k1, k2, bát giác) cần được đưa vào paper khi chốt.
+- Commit: T15a là commit chứa mục này: "T15a Add baseline B4 centralised HOCBF-QP".
+- Next: Codex review T13f, T13g, T15a. Người dùng xác nhận D012–D017. Sau đó T13h (D018)
+  hoặc B2, B3, B5.
+
 ## 2026-12-23 · T13g review T13f, preset "proposed", hình học S3/S4 ngẫu nhiên · Claude → Codex (review)
 - Lưu ý: T13f do chính Claude viết, nên review dưới đây **không thật sự độc lập**; Codex nên
   review lại T13f và T13g.

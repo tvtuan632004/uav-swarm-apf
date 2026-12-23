@@ -1,5 +1,8 @@
 # Kế hoạch code và thực nghiệm (bản 2.2): Claude + Codex
 
+Cập nhật 23/12/2026 (T15a): baseline B4 (HOCBF-QP, OSQP, D017 PROPOSED) có code và test;
+thêm phụ thuộc `osqp`. T13h dời ra sau T15a và dùng số quyết định **D018**.
+
 Cập nhật 23/12/2026: T13c–T13g xong code (Claude viết spec, test và code theo ủy quyền
 từng nhiệm vụ; **Codex cần review độc lập**), đã push lên `main` (799f5c4, 881515e, T13g).
 D012–D016 vẫn PROPOSED, mặc định chưa đổi; preset "proposed" gom D012–D015. Kiểm tra:
@@ -63,9 +66,10 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T13e | goal_cap (D013), gyro khung tuyệt đối (D014), biên √W | Claude | Claude | Codex | Biên không bị vượt trên 3000 trạng thái | 🔶 799f5c4, chờ Codex review |
 | T13f | attraction_cap (D015), biên năng lượng tuyến tính, rào thoát minimax | Claude | Claude | Codex | Hessian đúng; biên tốc độ không bị vượt | 🔶 881515e, chờ Codex review |
 | T13g | Preset "proposed", hình học S3/S4 ngẫu nhiên (D016), cột arrived_fraction | Claude | Claude | Codex | Tắt = không đổi bit-for-bit; pilot 48 lượt có báo cáo | 🔶 chờ Codex review |
-| T13h | push_cap và điều kiện an toàn khi bão hòa | Claude | Claude | Codex | Điều kiện có chứng minh; pilot 128 lượt | ⬜ đã có prompt, quyết định dùng D017 |
+| T15a | Baseline B4: HOCBF-QP tập trung (OSQP), tùy chọn braking và k_p (D017) | Claude | Claude | Codex | Hàng ràng buộc khớp sai phân; không va chạm khi đối đầu; pilot 76 lượt | 🔶 chờ Codex review |
+| T13h | push_cap và điều kiện an toàn khi bão hòa (sau T15a) | Claude | Claude | Codex | Điều kiện có chứng minh; pilot 128 lượt | ⬜ đã có prompt, dùng D018 |
 | T14 | Baseline B2 Olfati-Saber | Claude | Codex | Claude | Tái hiện lưới α như bài gốc | ⬜ |
-| T15 | B3 (Hessian đầy đủ), B4 (HOCBF-QP, OSQP), B5 (ORCA) | Claude | Codex | Claude | Cả ba chạy trên S1–S5 không lỗi | ⬜ |
+| T15 | B3 (Hessian đầy đủ), B5 (ORCA); B4 đã tách thành T15a | Claude | Codex | Claude | Cả hai chạy trên S1–S5 không lỗi | ⬜ |
 | T16 | Runner Monte Carlo (từ `scripts/pilot.py`) + lưu config, seed, commit | Claude | Codex | Claude | 500 lượt tái lập từ một lệnh | ⬜ |
 | T17 | Tinh chỉnh (Optuna), cùng ngân sách cho baseline | Claude | Codex | Claude | `configs/final.yaml` | ⬜ |
 | T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | ⬜ |
