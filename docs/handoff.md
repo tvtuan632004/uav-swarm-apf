@@ -3,6 +3,80 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · Review T13f, T13g, T15a, T16 (`git diff 799f5c4 aee880d`) · Claude (thay vai Codex) → Người dùng, Codex
+- **Review này KHÔNG độc lập.** Prompt viết cho Codex nhưng được giao cho Claude, chính tác giả của
+  cả bốn nhiệm vụ. Claude đọc lại diff và tự tính lại mọi thứ, không dựa vào handoff cũ. Codex vẫn
+  cần review độc lập. Không sửa code, test, config hay quyết định nào; chỉ thêm mục này.
+- Tests: 596/596 passed (`uv run --offline pytest -q -p no:cacheprovider --basetemp
+  .pytest_tmp/codex/review-full`, với `UV_PROJECT_ENVIRONMENT=.venv-codex`); `ruff check .` sạch;
+  `ruff format --check .`: 91 file đã định dạng. Không chạy pilot hay tinh chỉnh. Không dùng
+  seed 100–231 hay ≥ 1000; chỉ dựng controller của S4 seed 3, không mô phỏng.
+- **Có thể làm thay đổi kết quả tinh chỉnh (đọc trước):**
+  1. **blocking (T16)** `src/uavapf/experiments/tuning.py:248` (điểm từ `stats.py:41`): xếp hạng so
+     sánh điểm float đúng từng bit. Cùng kết quả chạy nhưng thứ tự seed khác vẫn cho điểm khác ở bit
+     cuối (đã kiểm: −0.225 và −0.22499999999999998; 934 tổ hợp 4 seed cho trung bình phụ thuộc thứ
+     tự). Khi đó luật hòa "median e_F thấp hơn" của D018 bị bỏ qua, và config được chọn tùy vào
+     làm tròn. Ảnh hưởng 8 config giữ lại ở stage 2 và config tốt nhất ở validation; không ảnh
+     hưởng các lượt chạy stage 1. Sửa: so sánh `round(score, 9)` (các điểm khác nhau cách nhau
+     ≥ 1/(20·32·7) ≈ 2e-4), hoặc tính đúng bằng phân số. Phải sửa trước khi chạy
+     `make_tuning.py --stage 2`. Nếu đã chạy rồi, tính lại xếp hạng từ jsonl stage 1 rồi so tập
+     config được chọn; không cần chạy lại mô phỏng.
+  2. **should fix (công bằng B4)** `src/uavapf/baselines/hocbf.py:318,336`: mỗi agent chỉ có một
+     slack dùng chung cho mọi hàng chướng ngại vật và mọi hàng cặp. Một hàng cần slack σ sẽ nới
+     mọi hàng khác của agent đó thêm σ (kể cả hàng cặp), nên B4 có thể va chạm dù slack riêng
+     từng hàng đã tránh được. Đúng theo spec T15a/D017, nhưng làm B4 yếu đi. Kiểm tra rẻ: xem
+     `max_slack` của các dòng b4 ở stage 1; nếu gần như luôn bằng 0 thì ảnh hưởng không đáng kể.
+     Đổi sang slack riêng từng hàng là quyết định mới, và sau đó phải chạy lại tinh chỉnh B4.
+  3. **should fix (ghi rõ trong bài báo)** `hocbf.py:340,345`: đầu vào của B4 bị giới hạn ≤ 0.95
+     a_max theo phương ngang (0.878 a_max theo mặt bát giác) và 0.3 a_max theo phương đứng, trong
+     khi APF có trọn quả cầu a_max. `input_ratio` và `vertical_ratio` không nằm trong không gian
+     tinh chỉnh, nên đây là bất lợi cố định của B4.
+  4. **should fix** `src/uavapf/experiments/runner.py:269`: kiểm tra trộn kết quả chỉ so commit.
+     Nếu cây làm việc bị sửa (dirty) giữa lúc ngắt và lúc chạy tiếp, dòng của code khác vẫn được
+     nối vào cùng file mà không bị từ chối. Chỉ nguy hiểm nếu thư mục tinh chỉnh bị sửa giữa một
+     giai đoạn. Đề xuất: từ chối khi `git_dirty` (spec §2 cũng cần sửa).
+- Không ảnh hưởng tinh chỉnh, nhưng nên sửa:
+  - should fix, `tests/test_t16_runner.py:192`: không test nào kiểm tra tham số đã tinh chỉnh có
+    đến được controller. Thử đột biến bỏ mọi tham số b1/b4 trừ những gì pilot đặt: 60/60 test T16
+    không dùng pool vẫn qua. Code hiện tại đúng: đã chặn `simulate` và thấy k1, barrier, margin,
+    k_track (b4), eta, ka, rho0, kd (b1) và eta, kg, kr, attraction_cap (apf) đều tới controller.
+    Nhưng nếu sau này có hồi quy, 64 config b1/b4 sẽ giống hệt nhau mà không test nào báo.
+  - should fix, chạy chính (không phải tinh chỉnh): `hocbf.py:158` cùng với `runner.py:146`: B4
+    "braking" ở ô a_max = inf (chế độ D006) ném ValueError, nên mọi lượt chạy đều thành dòng
+    error. Cần quyết định a_b cho a_max = inf trước thực nghiệm chính, nếu B4 tốt nhất là braking.
+  - should fix (spec và code) `src/uavapf/experiments/report.py:102,70`: cặp có lỗi bị loại khỏi
+    McNemar và bootstrap, và arrived chỉ lấy trung bình trên các lượt không lỗi. Một config hay
+    lỗi vì thế trông tốt hơn thực tế. Nên tính lỗi là "không thành công" trong họ success.
+  - should fix `runner.py:329` cùng với `tuning.py:221`: không có khóa file. Hai tiến trình chạy
+    cùng một file sẽ ghi trùng dòng; báo cáo từ chối dòng trùng, còn `rank_stage` lặng lẽ giữ
+    dòng cuối. Nên cho `rank_stage` từ chối dòng trùng như `report.index_rows`.
+  - nit `scripts/make_tuning.py:49,54`: stage 2/validation không kiểm tra commit hay cờ dirty của
+    giai đoạn trước, cũng không kiểm digest của file search. Ngoài ra file xếp hạng vẫn được ghi
+    dù sau đó việc ghi đè file giai đoạn bị từ chối.
+  - nit `runner.py:109`: dòng error ghi `dt` = null (theo ô), dòng thường ghi `sim.dt`.
+  - nit `hocbf.py:304`: chỉ xét 8 chướng ngại vật gần nhất; ổn với mật độ hiện tại.
+  - nit `src/uavapf/scenarios/generate.py:278,296`: sau khi dịch, không kiểm lại `keep_clear`. Hiện
+    vẫn an toàn nhờ bố trí: S4 cách start và slot ≥ 2.5 m, S3 ≥ 5 m.
+  - Test vẫn qua dù code sai: `tests/test_t16_tuning_stats.py:367,348` (dòng giống hệt nhau nên
+    không bắt được lỗi 1); `:126` (bootstrap chỉ kiểm lo < mean < hi, sai mức tin cậy vẫn qua);
+    `tests/test_t16_runner.py:326` (chỉ kiểm biến môi trường BLAS, không kiểm số luồng thật);
+    `tests/test_t15a_b4_hocbf.py:285` (chỉ kiểm r > d_min, bỏ qua `pair_margin` vẫn qua);
+    `tests/test_t15a_b4_hocbf.py:257` (không kiểm warm start bị đặt lại sau lần giải hỏng).
+- Đã kiểm lại và đúng: lực và Hessian của lực hút có giới hạn (−k_a x/q,
+  (k_a/q)(I − xxᵀ/(l²q²)), trị riêng k_a/q³ và k_a/q, đơn vị m/s²); dưới tracking, khối này nhân
+  với e. Hàng HOCBF và hàng braking (kể cả số hạng độ cong (P − nnᵀ)/(ρ+R) và (‖Δv‖² − ḃ²)/r);
+  giải hỏng thì phanh a_max. Thứ tự rút ngẫu nhiên S3/S4 nằm trước nhiễu start. Dòng của runner
+  bằng `pilot.one_run`. Lỗi không bao giờ tính là thành công (điểm −1, success = false). Sobol
+  khớp khi tính độc lập (apf-05 eta = 0.2925); mỗi chiều phủ đủ 64 tầng; ngân sách 64/64/64. Tính
+  tay Wilson 12/16 = (0.50502, 0.89819), McNemar (1, 6) = 16/128, Holm [0.01, 0.04, 0.03, 0.005]
+  → [0.03, 0.06, 0.06, 0.02]. Chưa xem kỹ: `scripts/diagnose_stuck.py` và chứng minh chặn năng
+  lượng của T13f.
+- Verdict (tự review, không thay được Codex): T13f **approve**; T13g **approve**; T15a **approve**
+  (mục 2 và 3 là quyết định về công bằng, cần ghi vào bài báo hoặc đổi); T16 **changes requested**
+  (mục 1 là blocking).
+- Next: sửa mục 1 trước khi tạo stage 2 (một nhiệm vụ nhỏ, người dùng cho phép); người dùng quyết
+  định mục 2 và 3 cho B4; Codex review độc lập cả bốn nhiệm vụ.
+
 ## 2026-12-23 · T16 runner thực nghiệm, thiết lập tinh chỉnh cùng ngân sách, báo cáo thống kê · Claude → Codex (review)
 - Bước 1 (review T13f, T13g, T15a): **bỏ qua vì Claude không phải Codex**. Ba nhiệm vụ đó vẫn cần
   Codex review độc lập (`git diff 799f5c4 49ea148`, src và scripts).
