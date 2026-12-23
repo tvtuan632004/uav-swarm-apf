@@ -244,7 +244,7 @@ uses compact sublevel sets and D ⪰ 0).
 
 **Margins for S1-medium** (default gains, F = 2 m/s², v̄ = 1.5, ā = 0.5; W(0) from the
 generated scenarios, seeds 0–2 and 16–31): N = 5: T = 28.5 s, L = 22.8 m, A_F = 7.01,
-W̄ ≈ 429 m²/s², r_ij ≥ 0.566 m, ρ ≥ 0.121–0.249 m (R = ∞) and 0.095–0.111 m (R = 1.5);
+W̄ ≈ 429 m²/s², r_ij ≥ 0.566 m, ρ ≥ 0.121–0.249 m (R = ∞) and 0.094–0.111 m (R = 1.5);
 N = 10: T = 33.8 s, L = 27.1 m, A_F = 14.0, W̄ ≈ 1.02e3, r_ij ≥ 0.551 m, ρ ≥ 0.098–0.182 m
 (R = ∞) and 0.074–0.084 m (R = 1.5). The T13e bound without the cap gave W̄ ≈ 2.48e3 / 6.67e3.
 

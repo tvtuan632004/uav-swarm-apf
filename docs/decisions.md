@@ -2,12 +2,20 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-23 · D016 (PROPOSED) · Seeded random S3/S4 geometry; law preset "proposed"
+`GeneratorParams.random_geometry` (default False: every scenario bit-for-bit unchanged) draws
+from the scenario rng, before the start noise: S3-line radius U(1, 2), shift U(±3)×U(±1) m;
+S3-u depth U(3, 5), extra width U(2, 4), shift U(±2)×U(±0.5); S4 corridor U(max(3, 0.5W), 0.8W),
+length U(4, 10), shift U(±2)×U(±1). S3 is redrawn until a nominal straight path is blocked.
+S1, S2, S5 unchanged. Preset "proposed" (D012–D015 options) lives only in `control/presets.py`.
+
 ## 2026-12-23 · D015 (PROPOSED) · Capped attraction
 `APFConfig.attraction_cap = F`: U_a = k_a l²(√(1 + ‖x‖²/l²) − 1), l = F/k_a, so the attraction
 force stays below F and its damping block is the exact Hessian (0 ≺ H_a ⪯ k_a I). With the
 absolute-frame gyro and obstacle damping the unsaturated energy grows at most linearly,
-W(t) ≤ W(0) + A_F t + N F L(t) (paper-notes, T13f). Pilot S1 seeds 16–31 (F = 2, R = 1.5):
-collisions 5 → 1 (a_max 3) and 3 → 0 (a_max 5) vs R = 3 without cap, but slower arrival.
+W(t) ≤ W(0) + A_F t + N F L(t) (paper-notes, T13f). Pilot S1 seeds 16–31: F = 2 with R = 1.5
+vs R = 3 without cap gave collisions 5 → 1 (a_max 3), 3 → 0 (a_max 5), slower arrival; two
+options changed at once, so the cap alone is not isolated (T13g review).
 Default F = ∞ (unchanged) until decided.
 
 ## 2026-12-23 · D014 (PROPOSED) · Gyroscopic force on the absolute velocity under tracking

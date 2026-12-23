@@ -1,5 +1,10 @@
 # Kế hoạch code và thực nghiệm (bản 2.2): Claude + Codex
 
+Cập nhật 23/12/2026: T13c–T13g xong code (Claude viết spec, test và code theo ủy quyền
+từng nhiệm vụ; **Codex cần review độc lập**), đã push lên `main` (799f5c4, 881515e, T13g).
+D012–D016 vẫn PROPOSED, mặc định chưa đổi; preset "proposed" gom D012–D015. Kiểm tra:
+515 test xanh trong `.venv-codex`. Tiếp theo: T13h (push_cap, dùng số quyết định D017).
+
 Cập nhật 11/11/2026: D011 thay D008; repo có remote GitHub. T13b đã có code và 312 test
 qua trên Windows, vẫn chờ review độc lập và chạy lại pilot. Các mốc bên dưới là kế hoạch cũ.
 File này là nguồn chuẩn cho bảng nhiệm vụ; AGENTS.md trỏ về đây.
@@ -53,6 +58,12 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T12 | 7 chỉ số đánh giá | Claude | Claude | Codex | Khớp tính tay | 🔶 |
 | T13 | Sinh S1–S5 theo seed (bản nháp v0) | Claude | Claude | Codex | Cùng seed cùng kịch bản; mỗi S có đúng khuyết tật | 🔶 ❓ tham số |
 | **T13b** | **Tâm đội hình di chuyển (D009) + T1 theo slot đích (D010)** | Claude | Codex | Claude | 17 test xanh; pilot S1–S4 APF a_max = 5 không va chạm | 🔶 code/test xanh, chờ pilot + review |
+| T13c | Damping vật cản theo v khi bám tâm, kết quả 3 loại (D012) | Claude | Claude | Codex | Lực đẩy ròng không hướng vào vật cản; success/collision/timeout | 🔶 799f5c4, chờ Codex review |
+| T13d | Biên an toàn khi tâm di chuyển (PROPOSED), chẩn đoán kẹt | Claude | Claude | Codex | Đồng nhất thức dW/dt khớp số; 22 agent kẹt là cực tiểu thật | 🔶 799f5c4, chờ Codex review |
+| T13e | goal_cap (D013), gyro khung tuyệt đối (D014), biên √W | Claude | Claude | Codex | Biên không bị vượt trên 3000 trạng thái | 🔶 799f5c4, chờ Codex review |
+| T13f | attraction_cap (D015), biên năng lượng tuyến tính, rào thoát minimax | Claude | Claude | Codex | Hessian đúng; biên tốc độ không bị vượt | 🔶 881515e, chờ Codex review |
+| T13g | Preset "proposed", hình học S3/S4 ngẫu nhiên (D016), cột arrived_fraction | Claude | Claude | Codex | Tắt = không đổi bit-for-bit; pilot 48 lượt có báo cáo | 🔶 chờ Codex review |
+| T13h | push_cap và điều kiện an toàn khi bão hòa | Claude | Claude | Codex | Điều kiện có chứng minh; pilot 128 lượt | ⬜ đã có prompt, quyết định dùng D017 |
 | T14 | Baseline B2 Olfati-Saber | Claude | Codex | Claude | Tái hiện lưới α như bài gốc | ⬜ |
 | T15 | B3 (Hessian đầy đủ), B4 (HOCBF-QP, OSQP), B5 (ORCA) | Claude | Codex | Claude | Cả ba chạy trên S1–S5 không lỗi | ⬜ |
 | T16 | Runner Monte Carlo (từ `scripts/pilot.py`) + lưu config, seed, commit | Claude | Codex | Claude | 500 lượt tái lập từ một lệnh | ⬜ |

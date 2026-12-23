@@ -7,6 +7,7 @@ the same :class:`~uavapf.scenarios.io.Scenario`.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import zlib
 from dataclasses import dataclass, field
@@ -67,6 +68,20 @@ class GeneratorParams:
     wall_extent: float = 6.0  # beyond the formation half-width
     # S5
     swap_min_radius: float = 5.0
+    # T13g random S3/S4 geometry (D016); False keeps every scenario bit-for-bit unchanged
+    random_geometry: bool = False
+    rg_sphere_radius: tuple[float, float] = (1.0, 2.0)  # S3-line
+    rg_line_dx: tuple[float, float] = (-3.0, 3.0)
+    rg_line_dy: tuple[float, float] = (-1.0, 1.0)
+    rg_u_depth: tuple[float, float] = (3.0, 5.0)  # S3-u
+    rg_u_extra_width: tuple[float, float] = (2.0, 4.0)
+    rg_u_dx: tuple[float, float] = (-2.0, 2.0)
+    rg_u_dy: tuple[float, float] = (-0.5, 0.5)
+    rg_corridor_ratio_max: float = 0.8  # S4: width U(max(min_width, ratio W), ratio_max W)
+    rg_corridor_length: tuple[float, float] = (4.0, 10.0)
+    rg_corridor_dx: tuple[float, float] = (-2.0, 2.0)
+    rg_corridor_dy: tuple[float, float] = (-1.0, 1.0)
+    rg_max_draws: int = 200  # S3: redraws until some straight path is blocked
     # integration (D006 realistic regime)
     dt: float = 0.01
     t_final: float = 60.0  # s; with a reference: path duration + ref_settle instead
@@ -229,9 +244,9 @@ def _s3(prm, variant, start, slots):
     return cyl
 
 
-def _s4(prm, start, slots):
+def _s4(prm, start, slots, corridor: float | None = None):
     width = float(np.ptp(slots[:, 1]))
-    w = max(prm.corridor_min_width, prm.corridor_ratio * width)
+    w = max(prm.corridor_min_width, prm.corridor_ratio * width) if corridor is None else corridor
     if w >= width:
         raise ValueError(
             f"S4 needs a formation wider than the corridor ({width:.2f} m <= {w:.2f} m); "
@@ -245,6 +260,54 @@ def _s4(prm, start, slots):
     walls += _wall(x0, y_in + pitch, x0, y_out, r, pitch)
     walls += _wall(x0, -y_in - pitch, x0, -y_out, r, pitch)
     return walls
+
+
+def _shift(obstacles, dx: float, dy: float) -> list[Sphere | Cylinder]:
+    """Every obstacle moved by (dx, dy) m in the horizontal plane (cylinders keep z limits)."""
+    out: list[Sphere | Cylinder] = []
+    for ob in obstacles:
+        if isinstance(ob, Sphere):
+            cx, cy, cz = ob.center
+            out.append(dataclasses.replace(ob, center=(cx + dx, cy + dy, cz)))
+        else:
+            cx, cy = ob.center_xy
+            out.append(dataclasses.replace(ob, center_xy=(cx + dx, cy + dy)))
+    return out
+
+
+def _s3_random(rng, prm, variant, start, slots):
+    """T13g / D016: S3 with drawn size and shift, redrawn until a straight path is blocked."""
+    for _ in range(prm.rg_max_draws):
+        if variant == "line":  # draw order fixed by the spec: radius, dx, dy
+            radius = rng.uniform(*prm.rg_sphere_radius)
+            dx, dy = rng.uniform(*prm.rg_line_dx), rng.uniform(*prm.rg_line_dy)
+            local = dataclasses.replace(prm, s3_sphere_radius=radius)
+        else:  # depth, extra width, dx, dy
+            depth = rng.uniform(*prm.rg_u_depth)
+            extra = rng.uniform(*prm.rg_u_extra_width)
+            dx, dy = rng.uniform(*prm.rg_u_dx), rng.uniform(*prm.rg_u_dy)
+            local = dataclasses.replace(prm, u_depth=depth, u_extra_width=extra)
+        obstacles = _shift(_s3(local, variant, start, slots), dx, dy)
+        if blocked_paths(start, slots, obstacles).any():
+            return obstacles
+    raise ValueError(f"S3 random geometry: no blocked straight path in {prm.rg_max_draws} draws")
+
+
+def _s4_random(rng, prm, start, slots):
+    """T13g / D016: S4 with drawn corridor width, length and shift."""
+    width = float(np.ptp(slots[:, 1]))
+    lo = max(prm.corridor_min_width, prm.corridor_ratio * width)
+    hi = prm.rg_corridor_ratio_max * width
+    if hi <= lo:
+        raise ValueError(
+            f"S4 random corridor needs {prm.rg_corridor_ratio_max} W > max(min width, "
+            f"{prm.corridor_ratio} W); W = {width:.2f} m is too narrow"
+        )
+    w = rng.uniform(lo, hi)  # draw order fixed by the spec: width, length, dx, dy
+    length = rng.uniform(*prm.rg_corridor_length)
+    dx, dy = rng.uniform(*prm.rg_corridor_dx), rng.uniform(*prm.rg_corridor_dy)
+    local = dataclasses.replace(prm, corridor_length=length)
+    return _shift(_s4(local, start, slots, corridor=w), dx, dy)
 
 
 # --------------------------------------------------------------------------- #
@@ -271,7 +334,8 @@ def make_scenario(
     ------
     ValueError
         Unknown id / formation / variant, n < 1, or an infeasible combination (S4 with a
-        formation narrower than the minimum corridor).
+        formation narrower than the minimum corridor; with ``random_geometry``, S4 with
+        0.8 W <= max(3 m, 0.5 W), or S3 with no blocked straight path in 200 draws).
     """
     if scenario_id not in SCENARIOS:
         raise ValueError(f"scenario_id must be one of {SCENARIOS}, got {scenario_id!r}")
@@ -318,8 +382,12 @@ def make_scenario(
         obstacles = _s1(rng, prm, nominal, slots, variant)
     elif scenario_id == "S2":
         obstacles = _s2(rng, prm, nominal, slots)
+    elif scenario_id == "S3" and prm.random_geometry:
+        obstacles = _s3_random(rng, prm, variant, nominal, slots)
     elif scenario_id == "S3":
         obstacles = _s3(prm, variant, nominal, slots)
+    elif scenario_id == "S4" and prm.random_geometry:
+        obstacles = _s4_random(rng, prm, nominal, slots)
     elif scenario_id == "S4":
         obstacles = _s4(prm, nominal, slots)
     else:

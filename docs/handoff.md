@@ -3,6 +3,81 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T13g review T13f, preset "proposed", hình học S3/S4 ngẫu nhiên · Claude → Codex (review)
+- Lưu ý: T13f do chính Claude viết, nên review dưới đây **không thật sự độc lập**; Codex nên
+  review lại T13f và T13g.
+- Bước 1, review T13f (`git diff 799f5c4 881515e`, AGENTS.md §7):
+  - Tự tính lại: ∇U_a = k_a x/q, ∇²U_a = (k_a/q)(I − xxᵀ/(l²q²)), trị riêng k_a/q³ (dọc x) và
+    k_a/q (ngang), nằm trong (0, k_a]; |lực| = F|x|/√(l² + |x|²) < F. Code `apf.py` khớp, dấu
+    và đơn vị đúng. Đồng nhất thức dW/dt đúng (D_pair e = D_pair v vì khối cặp chỉ thấy
+    v_i − v_j; U_r dùng slot cuối nên không phụ thuộc t). Bước 2 và 3 đúng, hằng số
+    1,4017 và 1,3167 m²/s³ đúng với k_d = 1,5, k_r = 0,1, k_a = 1. Tính compact đúng:
+    U_a ≥ F(|x| − l), h(g) tăng nên h(g) ≥ h(g_min) > 0 giữ rào vật cản. Đã tính lại độc lập
+    W̄ và lề S1: khớp, trừ một chỗ làm tròn (dưới).
+  - blocking: không có.
+  - should fix: `docs/decisions.md:9-10` (D015, bản 881515e) gán việc giảm va chạm 5 → 1 và 3 → 0 cho
+    attraction_cap, nhưng (c) đổi cùng lúc goal_cap 3 → 1,5 và cap ∞ → 2, nên chưa tách được
+    tác dụng của cap. **Đã sửa câu chữ** ở T13g.
+  - nit: `docs/paper-notes.md:247` lề vật cản N = 5, R = 1,5 là 0,0944 m nhưng ghi 0,095 (cận
+    dưới bị làm tròn lên). Đã sửa thành 0,094; mục T13f trong handoff giữ số cũ, đính chính ở đây.
+  - nit: `scripts/diagnose_stuck.py:105` rào thoát chỉ tìm trên mặt ngang. Đúng cho S1 (trụ
+    đứng), có thể quá lớn với cầu (S2, S3-line) nếu sau này dùng ở đó.
+  - nit: `scripts/pilot.py` `--dt` cũng làm dày mẫu quỹ đạo lưu (log_every tính theo bước), nên
+    các lượt dt = 0,0025 ở bước 6 của T13f kiểm va chạm dày gấp 4. Không đổi kết luận.
+  - Verdict: **approve**.
+- Done (Đã làm): spec `docs/specs/T13g-preset-random-geometry.md`.
+  - `src/uavapf/control/presets.py` (chỗ duy nhất định nghĩa preset): `LawPreset`, `PRESETS`
+    (chỉ đọc), `law_preset()`. "proposed" = goal_cap 1,5, attraction_cap 2,0, obstacle_damping
+    và gyro_frame "absolute". Export từ `uavapf.control`. Mặc định không đổi.
+  - `GeneratorParams.random_geometry` (mặc định False) và các khoảng `rg_*`. Rút từ rng của kịch
+    bản, trước nhiễu điểm xuất phát, đúng thứ tự trong prompt; dựng bằng `_s3`/`_s4` cũ rồi dịch
+    (dx, dy). `_s4` có thêm tham số `corridor` (None = như cũ). S3 rút lại tối đa 200 lần đến khi
+    một đường thẳng từ điểm xuất phát danh nghĩa bị chặn; S4 báo ValueError nếu
+    0,8 W ≤ max(3, 0,5 W).
+  - `scripts/pilot.py`: `--preset proposed` (dùng chung với `--goal-cap`, `--attraction-cap`,
+    `--obstacle-damping` hoặc `--gyro-frame` thì lỗi argparse, mã 2), `--random-geometry`; cột
+    `preset`, `random_geometry`, `arrived_fraction` (≤ EPS_P như success; RunMetrics không đổi).
+    Không có cờ mới thì lượt chạy như cũ; tên file thêm `_proposed`, `_randgeo`.
+  - D016 PROPOSED; `docs/plan.md` thêm dòng T13c–T13h. D012–D016 vẫn PROPOSED.
+- Tests (Kiểm thử): 515/515 đạt, 0 skip (`uv run --offline pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t13g-full`, `.venv-codex`); `ruff check .` và `ruff format
+  --check .` sạch (76 file). 102 test mới:
+  - Digest vàng của 23 tổ hợp (kịch bản, biến thể, đội hình) × N 5, 10 × seed 0, 3, 7, chụp ở
+    881515e, được tái tạo khi tắt. Khi bật, S1, S2, S5 không đổi còn S3, S4 đổi.
+  - 200 seed × wedge/line/grid × N 5, 10, 20 cho S3-line, S3-u, S4: vật cản khác nhau giữa các
+    seed, điểm xuất phát và slot cách vật cản ≥ 1 m, giá trị rút nằm trong khoảng, hành lang
+    S4 hẹp hơn đội hình.
+  - Tái lập độc lập thứ tự rút, kể cả p0 ngay sau đó. Preset cho cùng lệnh điều khiển với tùy
+    chọn tường minh (tracking và tĩnh). Kiểm CLI và arrived_fraction.
+  - Gài lỗi thử (mỗi lỗi làm ít nhất một test fail): đảo thứ tự dx/dy; sai dấu khi dịch; thêm
+    một lần rút ở S1 khi bật; preset gyro "relative".
+- Pilot (preset proposed, random geometry, APF, a_max = 5, seed 0–7, wedge; dữ liệu
+  `C:\Setup\UAV-T13g-20261223\pilot\pilot_proposed_randgeo.csv`). Thành công/va chạm/hết giờ:
+  | ô | N = 5 | N = 10 | số agent tới slot |
+  |---|---|---|---|
+  | S3-line | 8/0/0 | 8/0/0 | 40/40 · 80/80 |
+  | S3-u | 0/0/8 | 0/0/8 | 0/40 · 0/80 |
+  | S4 | 5/0/3 | 0/0/8 | **37/40 · 67/80** |
+  **Khớp hoàn toàn** với lượt chạy độc lập của người dùng (cả số agent tới ở S4). Không va chạm:
+  khoảng hở nhỏ nhất 0,638 m, khoảng cách cặp nhỏ nhất 0,904 m, bão hòa tối đa 1,2 % thời gian,
+  tốc độ tối đa 2,80 m/s. S4 hết giờ: seed N = 5 là 0, 2, 6 (4/5 agent tới); N = 10 cả 8 seed
+  (8–9/10 tới). S3-u: không agent nào tới, đúng như bẫy lõm dự kiến.
+- Hồi quy và điểm xấu: không có hồi quy (mặc định giữ bit-for-bit, kiểm bằng digest vàng).
+  Điểm yếu đã biết: S3-u 0 % và S4 N = 10 0 % thành công với preset; trần attraction không gỡ
+  được bẫy lõm.
+- Open issues:
+  - Từ điểm xuất phát **thực** (có nhiễu 0,2 m), một va chạm sượt có thể không còn chặn: 3/5400
+    trường hợp, đều là S3-line đội hình line (seed 60, 8, 168 với N = 5, 10, 20). Generator chặn
+    theo điểm danh nghĩa như prompt. Nếu muốn chặn theo điểm thực thì cần thêm biên an toàn khi
+    kiểm (người dùng quyết). Pilot wedge seed 0–7 không gặp.
+  - T13h (prompt trước) xin "D016" cho push_cap, nhưng D016 nay là hình học ngẫu nhiên; T13h
+    nên dùng **D017**.
+  - Code vẫn khác `paper/main.tex` ở D012–D016 (đều PROPOSED).
+- Commit: T13g là commit chứa mục này: "T13g Review T13f, add proposed preset and random
+  S3/S4 geometry".
+- Next: Codex review T13f và T13g. Người dùng xác nhận D012–D016. Sau đó làm T13h, xuất phát
+  từ commit T13g.
+
 ## 2026-12-23 · T13f attraction có trần, biên năng lượng tuyến tính, rào thoát đúng · Claude → Codex (review)
 - Lưu ý: Claude viết và tự review T13c–T13f; Codex nên review độc lập, nhất là T13f.
 - Bước 0, review T13c–T13e (AGENTS.md §7):

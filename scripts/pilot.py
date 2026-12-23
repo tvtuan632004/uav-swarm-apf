@@ -9,11 +9,15 @@ pilot_relative.csv). Each row has outcome = success | collision | timeout (T13c)
 --gyro-frame select the T13e options (D013, D014); --scenarios, --methods and --a-max
 restrict the grid; --tag is appended to the CSV name so runs do not overwrite each other.
 --attraction-cap (T13f, D015), --seed-start and --dt (step-size override) refine it further.
+--preset NAME sets all four law options at once (T13g, uavapf.control.presets; it cannot be
+combined with --obstacle-damping, --goal-cap, --gyro-frame or --attraction-cap);
+--random-geometry draws the S3/S4 geometry from the seed (T13g, D016).
 
 Run: uv run python scripts/pilot.py [--seeds 3] [--n 5 10] [--workers 2] [--static]
         [--obstacle-damping absolute|relative] [--goal-cap inf] [--gyro-frame relative]
         [--scenarios S1-medium S2 ...] [--methods apf b1] [--a-max 5 inf] [--tag NAME]
-        [--attraction-cap inf] [--seed-start 0] [--dt 0.01]
+        [--attraction-cap inf] [--seed-start 0] [--dt 0.01] [--preset proposed]
+        [--random-geometry]
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from uavapf.baselines import KhatibController
-from uavapf.control import APFController, StallReset, TrackingController
+from uavapf.control import PRESETS, APFController, StallReset, TrackingController, law_preset
 from uavapf.metrics import collision_mask, evaluate_run, run_outcome
 from uavapf.paths import ensure_dir, results_root
 from uavapf.scenarios import GeneratorParams, make_scenario
@@ -46,11 +50,24 @@ CASES = [
 ]
 CASE_NAMES = [sid if var is None else f"{sid}-{var}" for sid, var in CASES]
 EPS_P = 0.3  # m, Table 4
+# law flags and their values without --preset (T13c-T13f defaults, unchanged)
+LAW_DEFAULTS = {
+    "obstacle_damping": "absolute",
+    "goal_cap": math.inf,
+    "gyro_frame": "relative",
+    "attraction_cap": math.inf,
+}
+
+
+def arrived_fraction(p_last: np.ndarray, slots: np.ndarray, eps_p: float = EPS_P) -> float:
+    """Share of agents within ``eps_p`` m of their final slot (same comparison as success)."""
+    return float(np.mean(np.linalg.norm(p_last - slots, axis=1) <= eps_p))
 
 
 def one_run(job: tuple) -> dict:
-    sid, variant, method, n, seed, a_max, static, damping, goal_cap, gyro, att_cap, dt = job
-    params = dataclasses.replace(GeneratorParams(), a_max=a_max)
+    (sid, variant, method, n, seed, a_max, static, damping, goal_cap, gyro, att_cap, dt) = job[:12]
+    preset, random_geometry = job[12:]
+    params = dataclasses.replace(GeneratorParams(), a_max=a_max, random_geometry=random_geometry)
     if static:
         params = dataclasses.replace(params, ref_speed=None)
     scn = make_scenario(sid, n, seed, variant=variant, formation="wedge", params=params)
@@ -100,6 +117,9 @@ def one_run(job: tuple) -> dict:
         "gyro_frame": gyro if method == "apf" and scn.reference is not None else "",
         "attraction_cap": att_cap if method == "apf" else "",
         "dt": sim.dt,
+        "preset": preset if method == "apf" else "",
+        "random_geometry": random_geometry,
+        "arrived_fraction": arrived_fraction(traj.p[-1], scn.slots),  # T13g
         **m.as_dict(),
         "max_speed": float(np.linalg.norm(traj.v, axis=-1).max()),
         "wall_s": wall,
@@ -107,7 +127,8 @@ def one_run(job: tuple) -> dict:
     return row
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """Command-line interface; the four law flags default to None (see resolve_law)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--n", type=int, nargs="+", default=[5, 10])
@@ -116,24 +137,56 @@ def main() -> None:
     ap.add_argument(
         "--obstacle-damping",
         choices=("absolute", "relative"),
-        default="absolute",
-        help="velocity in the obstacle block of D under tracking (T13c; relative = old law)",
+        default=None,
+        help="velocity in the obstacle block of D under tracking (T13c; default absolute; "
+        "relative = old law)",
     )
-    ap.add_argument("--goal-cap", type=float, default=math.inf, help="R in m (T13e, D013)")
+    ap.add_argument("--goal-cap", type=float, default=None, help="R in m (T13e, D013; inf)")
     ap.add_argument(
         "--gyro-frame",
         choices=("relative", "absolute"),
-        default="relative",
-        help="omega x e (relative) or omega x v (absolute) under tracking (T13e, D014)",
+        default=None,
+        help="omega x e (relative, default) or omega x v (absolute) under tracking (D014)",
     )
     ap.add_argument("--scenarios", nargs="+", choices=CASE_NAMES, default=CASE_NAMES)
     ap.add_argument("--methods", nargs="+", choices=("apf", "b1"), default=["apf", "b1"])
     ap.add_argument("--a-max", nargs="+", default=["5", "inf"], help="m/s², or inf")
     ap.add_argument("--tag", default="", help="suffix of the CSV file name")
-    ap.add_argument("--attraction-cap", type=float, default=math.inf, help="F in m/s² (T13f, D015)")
+    ap.add_argument("--attraction-cap", type=float, default=None, help="F in m/s² (D015; inf)")
     ap.add_argument("--seed-start", type=int, default=0, help="first seed (then --seeds seeds)")
     ap.add_argument("--dt", type=float, default=None, help="override the step size in s")
+    ap.add_argument("--preset", choices=sorted(PRESETS), default=None, help="law preset (T13g)")
+    ap.add_argument(
+        "--random-geometry", action="store_true", help="seeded random S3/S4 geometry (D016)"
+    )
+    return ap
+
+
+def resolve_law(ap: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
+    """The four law options: from --preset, else from the flags, else LAW_DEFAULTS.
+
+    --preset together with any individual law flag is a usage error (exit code 2).
+    """
+    given = [k for k in LAW_DEFAULTS if getattr(args, k) is not None]
+    if args.preset is not None:
+        if given:
+            flags = ", ".join("--" + k.replace("_", "-") for k in given)
+            ap.error(f"--preset cannot be combined with {flags}")
+        p = law_preset(args.preset)
+        return {
+            "obstacle_damping": p.obstacle_damping,
+            "goal_cap": p.goal_cap,
+            "gyro_frame": p.gyro_frame,
+            "attraction_cap": p.attraction_cap,
+        }
+    values = {k: getattr(args, k) for k in LAW_DEFAULTS}
+    return {k: (LAW_DEFAULTS[k] if v is None else v) for k, v in values.items()}
+
+
+def main() -> None:
+    ap = build_parser()
     args = ap.parse_args()
+    law = resolve_law(ap, args)
     a_maxes = [None if a == "inf" else float(a) for a in args.a_max]
     cases = [c for c, name in zip(CASES, CASE_NAMES, strict=True) if name in args.scenarios]
 
@@ -146,11 +199,13 @@ def main() -> None:
             seed,
             a_max,
             args.static,
-            args.obstacle_damping,
-            args.goal_cap,
-            args.gyro_frame,
-            args.attraction_cap,
+            law["obstacle_damping"],
+            law["goal_cap"],
+            law["gyro_frame"],
+            law["attraction_cap"],
             args.dt,
+            args.preset or "",
+            args.random_geometry,
         )
         for sid, var in cases
         for method in args.methods
@@ -159,14 +214,19 @@ def main() -> None:
         for a_max in a_maxes
     ]
     name = "pilot_static.csv" if args.static else "pilot.csv"
-    if args.obstacle_damping != "absolute":
-        name = name.replace(".csv", f"_{args.obstacle_damping}.csv")
-    if math.isfinite(args.goal_cap):
-        name = name.replace(".csv", f"_cap{args.goal_cap:g}.csv")
-    if args.gyro_frame != "relative":
-        name = name.replace(".csv", f"_gyro{args.gyro_frame}.csv")
-    if math.isfinite(args.attraction_cap):
-        name = name.replace(".csv", f"_acap{args.attraction_cap:g}.csv")
+    if args.preset is not None:
+        name = name.replace(".csv", f"_{args.preset}.csv")
+    else:
+        if law["obstacle_damping"] != "absolute":
+            name = name.replace(".csv", f"_{law['obstacle_damping']}.csv")
+        if math.isfinite(law["goal_cap"]):
+            name = name.replace(".csv", f"_cap{law['goal_cap']:g}.csv")
+        if law["gyro_frame"] != "relative":
+            name = name.replace(".csv", f"_gyro{law['gyro_frame']}.csv")
+        if math.isfinite(law["attraction_cap"]):
+            name = name.replace(".csv", f"_acap{law['attraction_cap']:g}.csv")
+    if args.random_geometry:
+        name = name.replace(".csv", "_randgeo.csv")
     if args.dt is not None:
         name = name.replace(".csv", f"_dt{args.dt:g}.csv")
     if args.tag:
