@@ -3,6 +3,201 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T13e goal_cap, gyro khung tuyệt đối, biên năng lượng dùng được · Claude → Codex (review)
+- Lưu ý: Claude viết T13c, T13d, T13e và tự review ở đây; Codex nên review độc lập cả ba.
+- Review T13c + T13d (AGENTS.md §7):
+  - blocking: không có.
+  - should fix: `scripts/diagnose_stuck.py:86` (và dòng 87) `line_barrier_minus/plus` là max
+    ΔU trên cả nửa đường, không phải rào tới điểm thấp hơn gần nhất; vì vậy câu trong mục T13d
+    (`docs/handoff.md:56`) "rào thế rẻ nhất 12,9–1,1e3 m²/s², ≥ 100 lần cú hích" và "18/22 …
+    phải vượt rào đó" **không được chứng minh** (phía "rẻ nhất" có thể không dẫn tới điểm thấp
+    hơn; max có thể nằm sau điểm thấp). Rút lại hai câu đó; cần thêm cột rào tới điểm thấp đầu
+    tiên mỗi phía rồi chạy lại chẩn đoán (chưa làm).
+  - should fix: `docs/handoff.md:69` và D012 nói "va chạm chỉ hết ở S1–S4": chỉ đúng với seed
+    0–2. Đã đính chính ở mục ngay dưới, xác nhận bằng pilot T13e.
+  - nit: `scripts/diagnose_stuck.py:120` dùng `slots_at(t_end)`, spec nói "slot cuối"; chỉ khác
+    khi lượt dừng trước T (va chạm sớm).
+  - nit: `docs/paper-notes.md:119` đoạn reset của mệnh đề T13d mơ hồ ("built from"); dạng
+    chính xác ở mục T13e (cộng tổng bước nhảy vào W(0) + At).
+  - nit (từ T13d, còn nguyên): `src/uavapf/scenarios/run.py:121` kiểu Optional;
+    `scripts/pilot.py` tên `pilot_static_relative.csv`; `importorskip("yaml")` thừa.
+  - Dấu/đơn vị: kiểm lại; −K_r D(·), v chỉ vào khối vật cản, đồng nhất thức dW/dt T13d đúng.
+  - Verdict: **approve** (kèm hai should-fix tài liệu ở trên).
+- Done (Đã làm): spec `docs/specs/T13e-goal-cap-gyro.md`; `APFConfig.goal_cap` (mặc định inf)
+  với h(g) = gⁿ/(1 + (g/R)ⁿ) trong thế, lực và Hessian đầy đủ (cả h''), hàm
+  `uavapf.control.apf.goal_factor`; R = inf chạy đúng nhánh code cũ (bit-for-bit);
+  `TrackingController(..., gyro_frame="relative" | "absolute")` (mặc định relative, ω không đổi);
+  pilot thêm `--goal-cap --gyro-frame --scenarios --methods --a-max --tag` và cột `goal_cap`,
+  `gyro_frame`; refinement PROPOSED trong `docs/paper-notes.md`; D013, D014 PROPOSED. Không đổi
+  mặc định, gain, reset, test cũ, `paper/main.tex`. Không commit/push.
+- Toán (bước 4 prompt): cả hai bất đẳng thức **đúng**, mọi bước đã kiểm:
+  dW/dt ≤ A + |ċ|√(2Nk_aW), A = N(Kv̄ + ā)²/(4K); √W(t) ≤ √(W(0) + At) + √(Nk_a/2)·L(t)
+  (so sánh chặt bằng ε). Với S1 (W(0) thật 0,4–1,5): W̄ ≈ 2,48e3 (N=5), 6,67e3 (N=10) m²/s²
+  thay cho e^{340}; khoảng cách cặp ≥ 0,538 / 0,528 m; khoảng hở vật cản ≥ 0,072–0,130 /
+  0,055–0,083 m (R = ∞) và 0,065–0,090 / 0,049–0,062 m (R = 3). goal_cap làm biên vật cản
+  **nhỏ hơn** (h ≤ gⁿ). Chỉ đúng khi **không bão hòa**; pilot dùng a_max = 5 nên không áp dụng.
+- Tests (Kiểm thử): 393/393 đạt, 0 skip (`uv run --offline pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t13e-4`); `ruff check .`, `ruff format --check .` sạch. Gài lỗi
+  thử: bỏ số hạng h'' → 8 test fail; sai h' → 16 fail. Biên năng lượng (3000 trạng thái, khoảng
+  hở 1,0–1,95 m, sau slot tới ~20 m): "absolute" không vượt ở trạng thái nào (R = ∞ và 3);
+  "relative" vượt ở 216/3000 (R = ∞) và 2831/3000 (R = 3) tại vận tốc xấu nhất; vận tốc ngẫu
+  nhiên chỉ 0/3000 và 5/3000 (đúng như prompt: ngẫu nhiên không tách được hai luật).
+- Pilot (APF, a_max = 5; dữ liệu `C:\Setup\UAV-T13e-pilot-20261223\pilot\`). (a) mặc định,
+  (b) goal_cap = 3 + gyro absolute. Thành công/va chạm/hết giờ:
+  | ô | (a) | (b) |
+  |---|---|---|
+  | S1 N=5 seed 0–7 | 2/0/6 | 7/0/1 |
+  | S1 N=5 seed 8–15 | 3/1/4 | 7/1/0 |
+  | S1 N=10 seed 0–7 | 2/0/6 | 5/1/2 |
+  | S1 N=10 seed 8–15 | 1/2/5 | 8/0/0 |
+  | S2 N=5 / N=10 (0–2) | 2/0/1 · 3/0/0 | 2/0/1 · 3/0/0 |
+  | S3-line N=5 / N=10 | 3/0/0 · 3/0/0 | 3/0/0 · 3/0/0 |
+  | S3-u N=5 / N=10 | 0/0/3 · 0/0/3 | 0/0/3 · 0/0/3 |
+  | S4 N=5 / N=10 | 3/0/0 · 0/0/3 | 3/0/0 · 0/0/3 |
+  | Tổng S1 (32) | 8/3/21 | **27/2/3** |
+  | Tổng S2–S4 (24) | 14/0/10 | 14/0/10 |
+  Va chạm (a): S1 N=5 seed 13 (khoảng hở −0,0374 m, cặp 1,182 m); N=10 seed 12 (hở 1,220,
+  **cặp 0,4761 m < d_min**); N=10 seed 13 (hở 0,990, **cặp 0,4938 m**). Va chạm (b): S1 N=5
+  seed 15 (hở 0,283, **cặp 0,4959 m**); N=10 seed 0 (**hở −0,0142 m**, cặp 1,426). Mọi lượt va
+  chạm đều có bão hòa hoạt động 1,2–6 % thời gian.
+- **Thoái lui của (b) so với (a):** S1 N=5 seed 15 hết giờ → **va chạm** (cặp); S1 N=10 seed 0
+  hết giờ → **va chạm** (vật cản, chính là ca va chạm T13b cũ); S1 N=10 seed 4 thành công →
+  **hết giờ**. Cải thiện: 17 hết giờ → thành công, 3 va chạm → thành công. S2–S4: outcome giữ
+  nguyên nhưng 24/24 quỹ đạo khác; S3-u vẫn 0/6, S4 N=10 vẫn 0/3.
+- Open issues (Vấn đề còn mở): (1) va chạm còn lại đều có bão hòa: chưa biết do bão hòa hay do
+  RK4; nên chạy lại riêng S1 N=10 seed 0 với a_max = ∞ (chưa làm, ngoài phạm vi prompt). (2)
+  Chưa có kết quả an toàn nào khi bão hòa. (3) Biên √W chưa qua chủ paper. (4) D012–D014
+  PROPOSED; mặc định chưa đổi. (5) Thanh barrier của chẩn đoán T13d cần sửa (should fix trên).
+- Next (Tiếp theo): Codex review T13c–T13e; người dùng chạy `scripts\setup.cmd` (mong đợi 393
+  test) rồi commit; quyết D013/D014 và bước kiểm tra bão hòa trước khi đổi mặc định.
+
+## 2026-12-23 · Đính chính: "không va chạm ở S1–S4" · Claude
+- "Không va chạm ở S1–S4" (mục T13c, đính chính T13c, D012) chỉ đúng với các seed đã chạy
+  (0–2). Với luật T13c (mặc định hiện tại), S1-medium, a_max = 5, N = 5 và 10, seed 8–15 cho
+  **3 va chạm / 16 lượt**: đã xác nhận ở pilot T13e (N=5 seed 13; N=10 seed 12, 13).
+- Rút lại hai câu về rào thế trong mục T13d (xem review ở mục trên).
+
+## 2026-12-23 · T13d review T13c, an toàn khi tracking, chẩn đoán kẹt · Claude → Codex (review)
+- Lưu ý: Claude vừa viết T13c vừa review nó ở đây (tự review); Codex nên review độc lập
+  cả T13c lẫn T13d.
+- Review T13c theo spec (AGENTS.md §7):
+  - blocking: không có.
+  - should fix: `docs/handoff.md:34` (mục T13c) "Chỉ S1 đổi; B1, S2–S5 giống hệt từng lượt"
+    sai: so mọi cột CSV (trừ wall_s), 48/48 lượt APF ở S1–S4 khác nhau; chỉ B1 và S5 giống
+    hệt. Đã đính chính ở mục ngay dưới.
+  - should fix: `docs/handoff.md:55` "S5 N=10 vẫn va chạm" thiếu: S5-swap N=5 cũng va chạm
+    (2 lượt, a_max=5). Đã đính chính.
+  - nit: `src/uavapf/scenarios/run.py:121` `run_outcome(result.metrics)` nhận kiểu
+    `RunMetrics | None` (luôn có giá trị khi chạy, chỉ là kiểu chưa chặt).
+  - nit: `scripts/pilot.py:120` `--static --obstacle-damping relative` ghi
+    `pilot_static_relative.csv` dù kịch bản tĩnh bỏ qua công tắc (kết quả giống absolute).
+  - nit: `tests/test_t13c_damping_frame.py:247` `importorskip("yaml")` thừa (yaml là
+    dependency).
+  - Dấu và đơn vị: damping vào với −K_r; chỉ khối vật cản nhận v (m/s); khối hút nhận e,
+    khối cặp bất biến với ċ chung. Đúng spec.
+  - Verdict: **approve** (hai lỗi tài liệu đã đính chính trong lượt này).
+- Done (Đã làm): spec `docs/specs/T13d-tracking-safety.md`; mệnh đề PROPOSED "Safety under
+  a moving centre" trong `docs/paper-notes.md`; test `tests/test_t13d_tracking_energy.py`
+  (7 test); script `scripts/diagnose_stuck.py`. Không đổi controller, gain, reset, test cũ,
+  `paper/main.tex`. Không commit/push.
+- Mệnh đề: công thức dW/dt trong prompt **đúng, mọi dấu đã kiểm** (tay + số). Bound
+  dW/dt ≤ a + bW với a, b ghi trong paper-notes; b = 2 + 3,3K với gain mặc định
+  (K = số vật cản cùng lúc trong ρ0). Kết luận W hữu hạn trên [0, T] ⇒ không va chạm, rồi
+  Theorem 1 cho t ≥ T (W(T) = V(T)). Giả thiết: không bão hòa, không kẹp contact_eps (luật
+  liên tục chính xác), slot CUỐI hợp lệ, T hữu hạn, vật cản tĩnh, reset hữu hạn. Hạn chế
+  (mâu thuẫn ngầm với kỳ vọng "an toàn có biên"): biên chỉ định tính, e^{bT} ≈ e^{340} với
+  K = 3, T = 28,5 s; biên dùng được chỉ là hậu nghiệm với c = W(T). Luật "relative" hỏng ở
+  bước Grönwall: số dư (K_r v̄²/4)‖[Q]_+‖ ~ W^{5/3}, siêu tuyến tính.
+- Tests (Kiểm thử): 346/346 đạt, 0 skip (`uv run --offline pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t13d-2`, `.venv-codex`); `ruff check .`, `ruff format
+  --check .` sạch. Đồng nhất thức khớp sai phân trung tâm trên 3000 trạng thái, sai số tương
+  đối lớn nhất 1,7e-7 (ngưỡng 1e-6); đảo dấu bất kỳ một số hạng bị phát hiện ở
+  2099–3000/3000 trạng thái. Luật mới không vượt bound ở trạng thái nào; luật relative
+  vượt ở 172/3000, lớn nhất 3,1e7 m²/s³.
+- Chẩn đoán (chỉ S1-medium, N = 5 và 10, seed 0–2, a_max = 5; dữ liệu ngoài repo
+  `C:\Setup\UAV-T13d-diagnose-20261223\diagnose_stuck\S1-medium_amax5_absolute.csv`):
+  - 22 UAV kẹt trong 6 ca (N=5: 3, 1, 2; N=10: 3, 5, 8), cách slot cuối 6,8–21,8 m
+    (trung vị 16,3 m). Không ca nào va chạm.
+  - Đều là cân bằng thật: tốc độ ≤ 3e-8 m/s, ‖∇U‖ ≤ 1,8e-7 m/s²; trị riêng Hessian 3×3 đều
+    dương (nhỏ nhất 1,05–12,2 1/s²) ⇒ cực tiểu địa phương chặt theo tọa độ của UAV đó.
+  - Khoảng hở 1,05–1,32 m, 2–3 cây trong ρ0. Ước lượng một trụ: cân bằng φ′(ρ)g² = k_a g
+    cho ρ* = 1,09 / 1,16 / 1,24 / 1,29 m với g = 7 / 10 / 16 / 22 m, khớp số đo. **Giả
+    thuyết (chưa kiểm khe giữa các cây):** hệ số g^n của T1, đo tới slot cuối (D010),
+    phóng to bán kính hiệu dụng của cây khi UAV còn xa đích, nên khe hẹp thành tường.
+  - Reset: cả 22 UAV dùng hết 5 lần, cách nhau ~2 s (dwell), lần đầu ở 12,1–30,8 s;
+    13/22 dùng hết trước khi quỹ đạo tham chiếu dừng. Dịch chuyển trong 1,9 s sau reset
+    0,036–0,204 m (trung vị 0,050): UAV quay về đúng cực tiểu cũ. Năng lượng cú hích
+    ½Δ² = 0,125 m²/s²; rào thế rẻ nhất dọc đường ngang ⟂ pháp tuyến (±3 m) 12,9–1,1e3
+    (trung vị 36,2) m²/s², tức ≥ 100 lần cú hích (chỉ dọc một đường, là cận trên của rào
+    thật). 18/22 có điểm U thấp hơn trong ±3 m nhưng phải vượt rào đó.
+- Open issues (Vấn đề còn mở): (1) mệnh đề chưa qua chủ paper; có bão hòa thì không còn
+  đúng. (2) Kẹt S1 là cực tiểu của U, reset hiện tại quá yếu và dùng hết quá sớm; kiểm giả
+  thuyết g^n bằng đo khe giữa cây hoặc chạy ablation n/g, chưa làm. (3) Chẩn đoán chưa chạy
+  a_max = ∞ (prompt không yêu cầu). (4) D012 vẫn PROPOSED.
+- Next (Tiếp theo): Codex review T13c + T13d; người dùng chạy `scripts\setup.cmd` (mong
+  đợi 346 test) rồi commit; sau đó quyết Q5 (quy tắc thoát kẹt) dựa trên chẩn đoán này.
+
+## 2026-12-23 · Đính chính mục T13c · Claude
+- Chỉ B1 và S5 giống hệt từng lượt giữa luật cũ và mới (so mọi cột CSV trừ wall_s). Quỹ
+  đạo APF ở S2–S4 đã đổi (48/48 lượt APF S1–S4 khác số liệu); chỉ outcome của S2–S4 giữ nguyên.
+- Va chạm chỉ hết ở S1–S4. S5 vẫn có 8 lượt APF va chạm ở a_max = 5 (S5-groups N=10: 3;
+  S5-swap N=5: 2; S5-swap N=10: 3) và 3 ở a_max = ∞ (S5-groups N=10); không đổi so với luật cũ.
+- "S1 0/12" là 6 ca khác nhau (N ∈ {5, 10} × seed 0–2), mỗi ca chạy ở hai mức a_max.
+
+## 2026-12-23 · T13c damping theo khung tuyệt đối · Claude → Codex (review)
+- Done (Đã làm): theo ủy quyền riêng của người dùng cho T13c, Claude viết cả spec
+  `docs/specs/T13c-damping-frame.md`, test `tests/test_t13c_damping_frame.py` (27 test) và
+  code. Khối vật cản [Q_ik]_+ của D giờ nhân với v (vật cản đứng yên); khối hút và khối cặp
+  vẫn dùng e = v − ċ, gyro vẫn ω × e. API: `APFController.components(..., v_obstacle=None)`
+  và `TrackingController(..., obstacle_damping="absolute" | "relative")`; luật cũ còn
+  lại làm ablation `"relative"`. Thêm `metrics.run_outcome` (success | collision | timeout,
+  success chỉ xét vị trí so với slot CUỐI); CSV pilot có cột `outcome`, pilot có
+  `--obstacle-damping`; CLI `run_scenario` in `outcome` và trả 0/1/2. Không đổi gain, T1,
+  gyro, reset, B1. Không commit/push.
+- **Khác paper (cố ý):** code khác Remark "Moving formation" (`paper/main.tex:789`), vốn
+  nhân cả D với e. Không sửa paper; câu chữ đề xuất ở `docs/paper-notes.md`; D012 ghi
+  PROPOSED trong `docs/decisions.md`.
+- Bằng chứng lỗi (code trước T13c): một UAV đứng yên trước cầu R = 1 m, slot (20,0,5),
+  ċ = (1,5; 0; 0), gain mặc định. Gia tốc vật cản thuần (có cầu trừ không cầu) theo pháp
+  tuyến hướng ra: 0,8 m → +5,32; **0,7 m → −61,60; 0,6 m → −352,03; 0,5 m → −1596,71;
+  0,3 m → −46794,76 m/s²** (âm = bị đẩy VÀO vật cản). Lực đẩy tương ứng: 411,6 / 817,0 /
+  1741,1 / 4111,9 / 40145,0 m/s²; số hạng cũ +K_r[Q]_+ċ: 406,2 / 878,6 / 2093,2 / 5708,6 /
+  86939,8 m/s². Luật mới: thành phần pháp tuyến bằng đúng lực đẩy (> 0 ở cả 5 khoảng hở).
+- Tests (Kiểm thử): 339/339 đạt, 0 skip (`uv run --offline pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t13c-4`, `.venv-codex`); `ruff check .` và `ruff format
+  --check .` sạch. Test cũ duy nhất được sửa: `test_t13b_tracking.py::test_remark2_assembly`
+  (chỉ giá trị kỳ vọng, giữ rtol/atol 1e-12); nó fail trên code mới trước khi sửa, đúng như
+  dự kiến; không test nào khác đổi hay fail. Gài lỗi thử: đặt mặc định về `"relative"` →
+  `test_default_is_absolute` và `test_remark2_assembly` fail; cho khối hút dùng v → hai test
+  khối hút/cặp fail.
+- Pilot nhỏ (`scripts/pilot.py --seeds 3 --n 5 10`, 168 lượt mỗi luật; dữ liệu ngoài repo
+  `C:\Setup\UAV-T13c-pilot-20261223\pilot\pilot.csv` và `pilot_relative.csv`). Thành
+  công/va chạm/hết giờ, cũ → mới. Chỉ S1 đổi; B1, S2–S5 giống hệt từng lượt:
+  | ô | cũ s/c/t | mới s/c/t |
+  |---|---|---|
+  | S1 a_max=5, APF N=5 | 1/0/2 | **0/0/3** |
+  | S1 a_max=5, APF N=10 | 0/1/2 | **0/0/3** |
+  | S1 a_max=∞, APF N=5 | 1/0/2 | **0/0/3** |
+  | S1 a_max=∞, APF N=10 | 0/0/3 | 0/0/3 |
+  | Tổng APF a_max=5 | 19/9/14 | 18/8/16 |
+  | Tổng APF a_max=∞ | 24/3/15 | 23/3/16 |
+  | Tổng B1 (cả hai) | 19/29/36 | 19/29/36 |
+  Bảng đầy đủ 56 ô: `C:\Setup\UAV-T13c-pilot-20261223\old.txt`, `new.txt`.
+- **Cải thiện:** ca va chạm T13b (S1, N=10, seed=0, a_max=5) hết va chạm: khoảng hở nhỏ
+  nhất −0,004 → +0,383 m, nhưng **vẫn hết giờ**, không tới đích.
+- **Thoái lui (regression):** S1, N=5, seed=1 từ success → **timeout** ở cả a_max=5 và ∞.
+  Chẩn đoán một lượt (a_max=5): UAV 1 kẹt cách slot 8,0 m, vận tốc 0, đã dùng hết 5 lần
+  reset (`max_resets`); luật cũ tới đích lúc 26,6 s, không reset. Diễn giải: số hạng cũ
+  +K_r[Q]_+ċ vừa đẩy vào vật cản vừa "kéo" UAV vòng qua cây; bỏ nó thì cực tiểu địa phương
+  lộ ra. APF S1 giờ 0 % thành công trong pilot nhỏ này.
+- Open issues (Vấn đề còn mở): (1) S1 0/12 thành công, S3-U 0/12, S4 N=10 0/6 – cần
+  chính sách thoát kẹt (Q5), không phải bằng một số hạng damping sai vật lý. (2) ω × e
+  không bảo toàn công theo v gần vật cản (không đổi theo yêu cầu; ghi trong paper-notes).
+  (3) S5 N=10 vẫn va chạm (không liên quan T13c). (4) D012 chờ người dùng chốt.
+- Next (Tiếp theo): Codex review T13c theo spec (dấu, đơn vị, v chỉ vào khối vật cản);
+  người dùng chạy `scripts\setup.cmd` (mong đợi 339 test) rồi commit; sau đó điều tra
+  kẹt S1 (UAV 1, seed=1) và quyết định quy tắc thoát kẹt trước T17.
+
 ## 2026-12-03 · Báo cáo đọc lại repo · Codex → Claude
 - Done (Đã làm): viết `docs/repo-onboarding-report.md` bằng tiếng Việt từ code,
   paper, spec, plan và các báo cáo; phân biệt kết quả hiện tại với pilot lịch sử,

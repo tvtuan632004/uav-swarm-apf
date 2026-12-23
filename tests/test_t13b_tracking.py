@@ -133,11 +133,16 @@ def test_remark2_assembly():
         )
         e = v - PATH.velocity(t)
         comp = trk.base.components(p, e, slots=slots_t)
+        # T13c (D012): the obstacle block of D multiplies v, not e (static obstacles).
+        free = APFController(SLOTS, EDGES, [])
+        block_e = comp.damping - free.components(p, e).damping
+        block_v = trk.base.components(p, v, slots=slots_t).damping - free.components(p, v).damping
+        damping = comp.damping - block_e + block_v
         want = (
             PATH.acceleration(t)
             + comp.force
             - CFG.kd * e
-            - CFG.kr * comp.damping
+            - CFG.kr * damping
             + np.cross(comp.omega, e)
         )
         np.testing.assert_allclose(trk(t, p, v), want, rtol=1e-12, atol=1e-12)

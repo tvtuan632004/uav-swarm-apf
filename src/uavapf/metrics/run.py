@@ -10,6 +10,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -43,6 +44,20 @@ class RunMetrics:
     def as_dict(self) -> dict[str, float | bool]:
         """Plain dict, e.g. for one row of a results table."""
         return asdict(self)
+
+
+Outcome = Literal["success", "collision", "timeout"]
+
+
+def run_outcome(m: RunMetrics) -> Outcome:
+    """Three-way outcome of one run (T13c): collision, else success, else timeout.
+
+    Success is position-only against the final slots (main.tex, Table metrics):
+    ``m.success`` from :func:`evaluate_run`. Every run is exactly one of the three.
+    """
+    if m.collided:
+        return "collision"
+    return "success" if m.success else "timeout"
 
 
 def _trapezoid(y: FloatArray, t: FloatArray) -> float:

@@ -43,6 +43,8 @@ class APFConfig:
     term has units m²/s² per unit mass. Initial values follow Table 4.
     ``contact_eps`` (m) is the clamp used outside the free set (D005, T11b): clearances
     and pair gaps below it are evaluated as if they were equal to it.
+    ``goal_cap`` (m) is R of the bounded goal factor h(g) = g^n / (1 + (g/R)^n) that
+    replaces g^n in the T1 repulsion (T13e, D013); the default ``inf`` gives g^n exactly.
     """
 
     ka: float = 1.0
@@ -61,6 +63,7 @@ class APFConfig:
     mu: float = 0.2
     rho1: float = 0.5
     contact_eps: float = 1e-3
+    goal_cap: float = math.inf
 
     def __post_init__(self) -> None:
         for name in ("ka", "eta", "rho0", "de", "alpha", "kb", "d_min", "d_s", "kd", "mu"):
@@ -84,6 +87,42 @@ class APFConfig:
             and 0 < self.contact_eps < min(self.rho1, self.d_s - self.d_min)
         ):
             raise ValueError("need 0 < contact_eps < min(rho1, d_s - d_min)")
+        if not (self.goal_cap > 0):  # also rejects NaN; inf allowed
+            raise ValueError("goal_cap must be > 0 (inf for the uncapped g^n)")
+
+
+def goal_factor(g: FloatArray, n: int, cap: float) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Bounded goal factor h(g) = g^n / (1 + (g/R)^n) of T13e (D013) and its derivatives.
+
+    Parameters
+    ----------
+    g : ndarray
+        Distance to the final slot in m, g >= 0.
+    n : int
+        Exponent of T1, n >= 2.
+    cap : float
+        R in m, > 0; ``inf`` gives h = g^n.
+
+    Returns
+    -------
+    h, a, b : ndarray
+        h in m^n; a = h'(g)/g in m^(n-2); b = (h''(g) - h'(g)/g)/g^2 in m^(n-4), so that
+        grad h = a d and Hess h = a I + b d d^T for d = p - p_goal, g = |d|. Where g = 0
+        and b is singular (n = 3) it is set to 0; b d d^T vanishes there anyway.
+    """
+    g = np.asarray(g, dtype=np.float64)
+    s = (g / cap) ** n  # 0 for cap = inf
+    inv = 1.0 / (1.0 + s)
+    h = g**n * inv
+    # h' = n g^(n-1) / (1+s)^2,  h'' = n g^(n-2) ((n-1) - (n+1) s) / (1+s)^3
+    a = n * g ** (n - 2) * inv**2
+    term = np.zeros_like(g)
+    if n > 2:
+        np.power(g, n - 4, out=term, where=g > 0)
+        term *= n - 2
+    term -= (n + 2) * g ** (2 * n - 4) / cap**n  # (n+2) g^(n-4) s
+    b = n * term * inv**3
+    return h, a, b
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,7 +245,12 @@ class APFController:
         return np.zeros_like(self.slots)
 
     def components(
-        self, p: ArrayLike, v: ArrayLike, *, slots: ArrayLike | None = None
+        self,
+        p: ArrayLike,
+        v: ArrayLike,
+        *,
+        slots: ArrayLike | None = None,
+        v_obstacle: ArrayLike | None = None,
     ) -> ControlComponents:
         """Return potential, conservative force, PSD damping and gyroscopic acceleration.
 
@@ -218,6 +262,10 @@ class APFController:
             Current (moving) slots p*(t) in m for the attraction and the gyroscopic goal
             term. The T1 goal factor and the Morse desired distances always use the final
             ``self.slots`` (D010). Default: ``self.slots``.
+        v_obstacle : array_like, shape (N, 3), optional
+            Velocity in m/s that multiplies the obstacle block [Q_ik]_+ of the damping;
+            the attraction and pair blocks and the gyroscopic term use ``v``. Under
+            tracking this is the absolute velocity (T13c, D012). Default: ``v``.
 
         Returns
         -------
@@ -232,6 +280,12 @@ class APFController:
             target = np.asarray(slots, dtype=np.float64)
             if target.shape != self.slots.shape or not np.isfinite(target).all():
                 raise ValueError("slots must be finite with the same (N, 3) shape as p")
+        if v_obstacle is None:
+            v_obs = v
+        else:
+            v_obs = np.asarray(v_obstacle, dtype=np.float64)
+            if v_obs.shape != v.shape or not np.isfinite(v_obs).all():
+                raise ValueError("v_obstacle must be finite with the same (N, 3) shape as v")
         delta = p - self.slots  # to the final slot: T1 goal factor (D010)
         track = delta if slots is None else p - target  # to the current slot p*(t)
         g2 = np.einsum("ij,ij->i", delta, delta)
@@ -264,8 +318,12 @@ class APFController:
                 phi = c.eta / c.m * z_m1 * z
                 phi1 = -c.eta * z_m1 * inv_rho**2
                 phi2 = c.eta * ((c.m - 1) * z_m2 * inv_rho**4 + 2 * z_m1 * inv_rho**3)
-                h = gi**c.n
-                dh = c.n * gi ** (c.n - 2)
+                if math.isinf(c.goal_cap):
+                    h = gi**c.n
+                    dh = c.n * gi ** (c.n - 2)
+                    ddh = None
+                else:  # T13e / D013: h(g) = g^n / (1 + (g/R)^n), dh = h'/g
+                    h, dh, ddh = goal_factor(gi, c.n, c.goal_cap)
                 grad_h = dh[:, None] * d
                 potential += float(np.dot(phi, h))  # eq. (6), main.tex
                 grad_phi = phi1[:, None] * normal
@@ -275,10 +333,13 @@ class APFController:
                 # with P = I (sphere) or diag(1, 1, 0) (infinite vertical cylinder).
                 nn = normal[:, :, None] * normal[:, None, :]
                 hess_rho = (self.projectors[mk] - nn) / (rho + self.radii[mk])[:, None, None]
-                # eq. (12), main.tex: product-rule Hessian of phi(rho) * g^n.
+                # eq. (12), main.tex: product-rule Hessian of phi(rho) * h(g) (h = g^n
+                # unless goal_cap is finite, T13e).
                 q_hess = (h * phi2)[:, None, None] * nn + (h * phi1)[:, None, None] * hess_rho
                 q_hess += (phi * dh)[:, None, None] * _EYE
-                if c.n > 2:
+                if ddh is not None:
+                    q_hess += (phi * ddh)[:, None, None] * (d[:, :, None] * d[:, None, :])
+                elif c.n > 2:
                     coef = np.zeros_like(gi)
                     np.power(gi, c.n - 4, out=coef, where=gi > 0)
                     coef *= phi * c.n * (c.n - 2)
@@ -286,8 +347,9 @@ class APFController:
                 cross = grad_phi[:, :, None] * grad_h[:, None, :]
                 q_hess += cross + cross.transpose(0, 2, 1)
                 # [Q]_+ v = U max(w, 0) U^T v without forming [Q]_+ (Lemma psd).
+                # Obstacles are static: under tracking v_obs is the absolute velocity (T13c).
                 w, u = np.linalg.eigh(q_hess)
-                y = np.einsum("kji,kj->ki", u, v[ni]) * np.maximum(w, 0.0)
+                y = np.einsum("kji,kj->ki", u, v_obs[ni]) * np.maximum(w, 0.0)
                 _scatter_add(damping, ni, np.einsum("kij,kj->ki", u, y))
 
                 # eq. (13), main.tex: smoothstep activation and work-free gyro force.

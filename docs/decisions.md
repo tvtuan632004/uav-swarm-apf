@@ -2,6 +2,25 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-23 · D014 (PROPOSED) · Gyroscopic force on the absolute velocity under tracking
+Option `TrackingController(..., gyro_frame="absolute")`: ω_i × v_i instead of ω_i × e_i (ω_i
+unchanged). It does no work on v, which removes the W-linear term of the T13d bound and gives
+√W ≤ √(W0 + A t) + √(N k_a/2)·(path length) (paper-notes, T13e). Default stays "relative"
+(Remark 2) until the pilot and the paper owner decide.
+
+## 2026-12-23 · D013 (PROPOSED) · Bounded goal factor in T1
+`APFConfig.goal_cap = R`: h(g) = gⁿ/(1 + (g/R)ⁿ) replaces gⁿ (g to the final slot, D010).
+Near the slot h ≈ gⁿ (GNRON fix kept); far away h < Rⁿ, so the repulsion is no longer
+inflated by gⁿ (T13d stall diagnosis). Cost: a smaller guaranteed obstacle margin for the
+same energy. Default R = ∞ (unchanged) until decided.
+
+## 2026-12-23 · D012 (PROPOSED) · Obstacle damping uses v under tracking; three-way outcome
+Under tracking the obstacle block [Q_ik]_+ of D multiplies the absolute velocity v_i, not
+e_i = v_i − ċ (obstacles are static); attraction and pair blocks keep e, the gyro keeps ω×e.
+The old law put +K_r[Q]_+ċ into the obstacle for an agent at rest (T13c). It stays as the
+ablation `obstacle_damping="relative"`. Each run is success | collision | timeout; success is
+position-only against the final slots. Code now differs from Remark 2 (wording: paper-notes).
+
 ## 2026-11-11 · D011 · GitHub remote for project backup
 The user explicitly requested an upload to `tvtuan632004/uav-swarm-apf`, superseding
 D008's no-remote decision. The repository is public. Routine agent turns still leave

@@ -22,6 +22,7 @@ from uavapf.metrics import (
     evaluate_run,
     min_clearance,
     min_separation,
+    run_outcome,
 )
 from uavapf.paths import results_root
 from uavapf.scenarios.io import Scenario, load_scenario
@@ -100,7 +101,7 @@ def run_scenario(scenario: Scenario, out_dir: Path | str, *, animate: bool = Tru
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point; returns 0 on a collision-free run, 1 otherwise."""
+    """CLI entry point; returns 0 = success, 1 = collision, 2 = timeout (T13c)."""
     parser = argparse.ArgumentParser(description="Run one uavapf scenario YAML file.")
     parser.add_argument("scenario", type=Path, help="path to a scenario .yaml file")
     parser.add_argument("--out", type=Path, default=None, help="output folder")
@@ -117,4 +118,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"min clearance     : {result.min_clearance:.3f} m")
     print(f"min separation    : {result.min_separation:.3f} m")
     print(f"final slot error  : {result.final_slot_error:.3f} m   -> {out}")
-    return 1 if result.collided else 0
+    outcome = "collision" if result.collided else run_outcome(result.metrics)
+    print(f"outcome           : {outcome}")
+    return {"success": 0, "collision": 1, "timeout": 2}[outcome]
