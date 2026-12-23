@@ -2,6 +2,15 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-23 · D018 (PROPOSED) · Seed split, equal tuning budget, ranges, score
+Seeds: 0–99 pilots and trials; 100–115 tuning (stage 1: 100–103, stage 2: 104–115); 200–231
+validation; ≥ 1000 only for the main experiment (runner flag `--final`). Budget per method: 64
+scrambled-Sobol configs (00 = current default) × 6 cells × 4 seeds, then the best 8 × 12 seeds;
+validation of the best 1 plus the defaults on 7 cells × 32 seeds. Ranges and cells:
+`configs/tuning/search.yaml`. Score, fixed in advance and the same for every method: per run −1
+for collision or error, else 0.5·success + 0.5·arrived_fraction; per config the mean over cells
+of the mean over seeds; ties: lower median formation error, then config order (T16).
+
 ## 2026-12-23 · D017 (PROPOSED) · Baseline B4: centralised HOCBF-QP with OSQP
 `baselines.HOCBFController`: capped-attraction tracking (k_a 1, F 2, K 1.6; no T1–T4) filtered
 by one QP per call, min ½‖u − u_nom‖² + ½·1e4‖s‖², rows b̈ + 3ḃ + 2b ≥ −slack (8 nearest

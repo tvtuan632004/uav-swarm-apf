@@ -1,0 +1,10 @@
+# T16 step 6 trial: random S4, N = 5, wedge, a_max = 5, seeds 0-15, three configurations (48 runs).
+name: t16-trial
+description: T16 runner trial (interrupt once, resume); compare with the user's independent run.
+seeds: {first: 0, last: 15}
+configs:
+  - {name: proposed, method: apf, base: proposed}
+  - {name: proposed-eta0.5, method: apf, base: proposed, params: {eta: 0.5}}
+  - {name: b4-kp1, method: b4, base: defaults, params: {deadlock_gain: 1.0}}
+cells:
+  - {scenario: S4, n: 5, formation: wedge, a_max: 5, random_geometry: true}

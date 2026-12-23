@@ -3,6 +3,133 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T16 runner thực nghiệm, thiết lập tinh chỉnh cùng ngân sách, báo cáo thống kê · Claude → Codex (review)
+- Bước 1 (review T13f, T13g, T15a): **bỏ qua vì Claude không phải Codex**. Ba nhiệm vụ đó vẫn cần
+  Codex review độc lập (`git diff 799f5c4 49ea148`, src và scripts).
+- Done (Đã làm): spec `docs/specs/T16-runner-tuning.md`; gói `src/uavapf/experiments/`:
+  - `spec.py`: đọc file YAML (configs × cells × seeds). Khóa lạ, tên tham số lạ, tham số sai
+    phương pháp, `d_min` (cố định theo kịch bản) đều là lỗi. Tham số được ép kiểu, rồi dựng thử
+    dataclass ngay khi đọc. `config_hash` = sha256 của (method, tham số đầy đủ), 16 ký tự hex.
+  - `runner.py`: một lượt chạy **tái hiện đúng** `pilot.py::one_run`.
+    - Mỗi dòng JSON gồm: mọi chỉ số pilot, outcome, arrived_fraction, tên config, tham số đầy
+      đủ, hash, git commit và cờ dirty, phiên bản gói và numpy/scipy/osqp.
+    - Ghi nối từng dòng (flush + fsync) vào `results_root()/experiments/<name>.jsonl`. Chạy
+      lại thì bỏ qua dòng đã có; dòng dở cuối file (bị giết giữa chừng) bị cắt bỏ.
+    - Từ chối (`MixedResultsError`) nếu commit khác hoặc hash của cùng tên config khác, trừ
+      khi có `--allow-mixed`. Seed ≥ 1000 cần `--final`.
+    - Lỗi Python thành dòng outcome "error" (success = false, chỉ số null), không dừng lô.
+      Tiến trình con chết thì chạy lại riêng từng job đang dở; nếu vẫn chết, ghi "WorkerCrash".
+    - BLAS 1 luồng (biến môi trường đặt trước khi import numpy). Pool "spawn" trên mọi OS.
+  - `tuning.py`: Sobol trộn (scipy.stats.qmc, `rng = default_rng([sobol_seed, crc32(method)])`),
+    `random_base2(6)`. Config k dùng điểm k; điểm 0 bỏ, config 00 = mặc định hiện tại. Giá trị
+    làm tròn 4 chữ số có nghĩa. Có xếp hạng giai đoạn, chọn tốt nhất và từ chối giai đoạn chưa đủ.
+  - `stats.py` (điểm, Wilson, McNemar chính xác, Holm, bootstrap cặp) và `report.py` (bảng theo
+    ô, so sánh cặp, đếm cặp thiếu và cặp lỗi).
+  - Script mỏng: `scripts/run_experiment.py FILE.yaml [--workers N] [--dry-run]
+    [--allow-mixed] [--final]`, `scripts/make_tuning.py SEARCH --stage 1|2|validation`,
+    `scripts/report_experiment.py RESULTS.jsonl --reference NAME`.
+  - `configs/tuning/search.yaml`: khoảng và ô đúng như prompt; điểm cố định trước, giống nhau
+    cho mọi phương pháp. `configs/experiments/t16-trial.yaml`: lượt thử bước 6.
+  - D018 PROPOSED. `docs/plan.md`: T16 trước T14, T13h sau T16 dùng D019, T17 = chạy tinh chỉnh.
+  - Không đổi `paper/main.tex`, test cũ, gain, mặc định, hay `scripts/pilot.py`.
+- Tests (Kiểm thử): 596/596 đạt (533 cũ + 63 mới; `uv run --offline pytest -q -p
+  no:cacheprovider --basetemp .pytest_tmp/codex/t16-full2`, `.venv-codex`); `ruff check .` và
+  `ruff format --check .` sạch (91 file).
+  - Dòng runner = `pilot.one_run` từng trường (apf preset proposed, b1, b4 k_p = 1; S4 N=5
+    seed 3, dt 0,05).
+  - Ngắt bằng KeyboardInterrupt sau 2 dòng, cộng một dòng dở: chạy tiếp ra cùng dòng như lô
+    không ngắt.
+  - Dòng lỗi (S4 ngẫu nhiên N=2: hành lang không khả thi) không dừng lô.
+  - Từ chối commit khác, hash đổi, seed ≥ 1000 khi không có `--final`, khóa lạ. Kiểm cả CLI.
+  - 1 worker và 2 worker cho dòng giống hệt; worker thấy biến BLAS = "1". Tiến trình con chết
+    (`os._exit`) thành dòng WorkerCrash.
+  - Sobol: cùng seed thì file giống từng byte, seed khác thì khác. Config 0 là mặc định. Mọi giá
+    trị trong khoảng. Mỗi trục rơi vào 63 ô khác nhau (độ rộng 1/64). Config k dùng điểm k. Ngân
+    sách bằng nhau.
+  - Điểm, Wilson, McNemar, Holm và đếm cặp: khớp giá trị tính tay.
+  - Gài lỗi thử, cả 13 lỗi đều bị bắt: điểm của lỗi; trung bình gộp thay vì theo ô; Holm thiếu
+    max; McNemar một phía; tâm Wilson; Sobol lệch một điểm; bỏ tie-break e_F; đếm thiếu một phía;
+    khóa resume bỏ hash; không cắt dòng dở; gyro_frame bị bỏ qua; biên seed 1000; float không ép
+    kiểu.
+  - Sửa sau lần chạy full đầu tiên: `test_worker_crash_becomes_an_error_row` fail 1 lần trong
+    full suite. Nguyên nhân: `pool.submit` ném `BrokenProcessPool` khi pool vỡ giữa hai lần
+    `wait()` (traceback chỉ `process.py:805`, trong `submit`). Đã bắt trường hợp này và mở rộng
+    test lên 6 seed.
+- Lượt thử bước 6 (S4 ngẫu nhiên, N=5, wedge, a_max = 5, seed 0–15, 48 lượt, 8 worker; dữ liệu
+  `C:\Setup\UAV-T16-20261223\experiments\t16-trial.jsonl`). Thành công/va chạm/hết giờ:
+  | config | kết quả | agent tới | dự kiến |
+  |---|---|---|---|
+  | proposed | 12/0/4 | 76/80 | 12/0/4, 76/80 |
+  | proposed, eta = 0,5 | 11/0/5 | 75/80 | 11/0/5, 75/80 |
+  | b4, deadlock_gain = 1 | 2/0/14 | 63/80 | 2/0/14, 63/80 |
+  - **Khớp hoàn toàn** với lượt chạy độc lập của người dùng.
+  - Seed 0–7 cũng giống hệt từng lượt (outcome, arrived, khoảng hở, e_F, J_u) với pilot T13g
+    (proposed) và T15a (b4 k_p = 1).
+  - Không va chạm, không lỗi; 0 lần giải thất bại ở B4. Khoảng hở nhỏ nhất: 0,662 m
+    (proposed), 0,567 m (eta 0,5), 0,100 m (b4).
+  - Hết giờ: proposed ở seed 0, 2, 6, 11; eta 0,5 thêm seed 9.
+  - Báo cáo thử: `t16-trial_report.md`, tham chiếu proposed. b4: success b/c = 10/0, p Holm
+    0,0039; Δ arrived −0,162 [−0,200, −0,125]. eta 0,5: 1/0, p = 1; Δ −0,012 [−0,037, 0].
+  - Ngắt và chạy tiếp:
+    - Giết tiến trình cha sau 13 dòng (18,9 s). Lưu ý: `.venv-codex\Scripts\python.exe` là
+      launcher; tiến trình cha thật chết theo, nhưng **8 worker mồ côi vẫn chạy** và Claude đã
+      dừng chúng theo PID. Ctrl+C trong console thì đến được mọi tiến trình.
+    - Chạy lại cùng lệnh: đọc 13 dòng đã có, chạy 35 lượt còn lại trong 46 s, không trùng
+      (48 khóa duy nhất).
+  - Các dòng thử mang commit 49ea148 với `git_dirty = true` (code T16 chưa commit). Sau lượt
+    thử chỉ sửa nhánh vỡ pool ở trên, nhánh mà lượt thử không đi qua.
+- Thời gian (đo khi 8 worker chạy song song): proposed 8,3 s/lượt, eta 0,5 8,9 s, b4 10,4 s
+  (S4 N=5). Thông lượng phần chạy tiếp: 35 lượt / 46 s.
+  - Ước lượng các ô khác: lấy `wall_s` của pilot cũ (4 worker) nhân hệ số chậm 4 → 8 worker đo
+    được (1,31 cho apf, 1,27 cho b4).
+  - Giả định chưa kiểm: B1 ≈ 3,5 s/lượt (pilot cũ 0,8–2,8 s nhưng hay va chạm sớm); B4 ở S2
+    lấy bằng S1; E-core ≈ 0,6 P-core, nên 16 worker ≈ 1,6× và 20 worker ≈ 1,9× so với 8; hiệu
+    suất pool 0,93.
+  | giai đoạn | lượt | giờ-worker | 8 worker | 16 worker | 20 worker |
+  |---|---|---|---|---|---|
+  | 1 (seed 100–103) | 4608 | 8,8 | ~71 phút | ~44 phút | ~37 phút |
+  | 2 (seed 104–115) | 1728 | 3,3 | ~27 phút | ~17 phút | ~14 phút |
+  | kiểm định (seed 200–231) | 1344 (6 config) | 2,5 | ~20 phút | ~12 phút | ~10 phút |
+  | tổng | 7680 | 14,5 | ~2,0 giờ | ~1,2 giờ | ~1,0 giờ |
+  Sai số có thể −25 %/+35 % (config xấu hết giờ nhiều thì chạy lâu hơn). Chưa chạy giai đoạn nào.
+- Lệnh cho người dùng (PowerShell, từ thư mục repo, cây git sạch, **cả ba giai đoạn cùng một
+  commit**):
+  ```
+  $env:UAVAPF_RESULTS = "D:\UAV-results"   # thư mục ngoài repo
+  uv sync
+  # Giai đoạn 1: 3 × 64 config × 6 ô × 4 seed = 4608 lượt
+  uv run python scripts/make_tuning.py configs/tuning/search.yaml --stage 1
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning\stage1.yaml" --dry-run
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning\stage1.yaml" --workers 16
+  # Giai đoạn 2: 8 config tốt nhất mỗi phương pháp × 6 ô × 12 seed = 1728 lượt
+  uv run python scripts/make_tuning.py configs/tuning/search.yaml --stage 2
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning\stage2.yaml" --workers 16
+  # Kiểm định: tốt nhất + mặc định mỗi phương pháp × 7 ô × 32 seed
+  uv run python scripts/make_tuning.py configs/tuning/search.yaml --stage validation
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning\validation.yaml" --workers 16
+  uv run python scripts/report_experiment.py "$env:UAVAPF_RESULTS\experiments\tuning-validation.jsonl" --reference apf-00
+  ```
+  - Bị ngắt (Ctrl+C) thì chạy lại đúng lệnh đó.
+  - Bảng xếp hạng: `ranking-stage1.csv`, `ranking-stage2.csv` cạnh các file giai đoạn.
+  - Không commit giữa lúc ngắt và lúc chạy tiếp (runner sẽ từ chối vì commit khác).
+- Open issues:
+  - Diff 2738 dòng thêm (src 1350, test 750, script 230, docs và config 410 kể cả mục này),
+    vượt xa mục tiêu ~400 của AGENTS.md. Nên review theo file.
+  - `paper/main.tex` §"Ablation and statistics" ghi kiểm định Wilcoxon có dấu, kèm Holm và
+    bootstrap trung bình. T16 dùng McNemar chính xác (success, collision) và bootstrap cặp cho
+    arrived_fraction theo prompt. Paper cần sửa khi chốt (không sửa ở đây).
+  - Ước lượng thời gian dựa trên giả định ở trên (B1, B4-S2, E-core). Nên xem dòng tiến độ của
+    vài trăm lượt đầu ở giai đoạn 1.
+  - Giết tiến trình cha (Task Manager) để lại worker chạy tới hết lượt hiện tại (thấy khi thử).
+    Ctrl+C không bị vấn đề này.
+  - `--allow-mixed` khi hash đổi sẽ để lại dòng cũ và dòng mới cùng (config, cell, seed); report
+    báo lỗi trùng. Config đổi tham số nên đổi tên.
+  - D012–D018 đều PROPOSED; code vẫn khác `paper/main.tex` ở D012–D017.
+- Commit: T16 là commit chứa mục này: "T16 Add experiment runner, tuning setup and statistics
+  report".
+- Next: Codex review T13f, T13g, T15a, T16. Người dùng xác nhận D018 rồi chạy giai đoạn 1 (lệnh
+  ở trên). Sau đó T13h (D019), T14 (B2), T15 (B3, B5).
+
 ## 2026-12-23 · T15a baseline B4: HOCBF-QP tập trung (OSQP) · Claude → Codex (review)
 - Lưu ý: T13f, T13g và T15a đều do Claude viết, nên review dưới đây không thật sự độc lập.
 - Bước 1, review T13f + T13g (`git diff 799f5c4 1971ada`, chỉ src và scripts, AGENTS.md §7):
