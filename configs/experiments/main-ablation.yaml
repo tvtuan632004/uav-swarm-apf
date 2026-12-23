@@ -1,0 +1,38 @@
+name: main-ablation
+description: Single-option ablations without retuning (D021).
+seeds: {first: 1000, last: 1099}
+configs:
+  - name: apf-13
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723}
+  - name: apf-13-no-gyro
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0, kr: 0.07063, rho0: 2.723}
+  - name: apf-13-relative-gyro
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723, gyro_frame: relative}
+  - name: apf-13-uncapped-goal
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: inf, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723}
+  - name: apf-13-uncapped-attraction
+    method: apf
+    base: proposed
+    params: {attraction_cap: inf, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723}
+  - name: apf-13-relative-obstacle-damping
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723, obstacle_damping: relative}
+  - name: apf-13-no-hessian-damping
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0, rho0: 2.723}
+cells:
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 3, random_geometry: false}
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 2, random_geometry: false}
+  - {scenario: S2, n: 5, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S4, variant: closed, n: 5, formation: wedge, a_max: 5, random_geometry: true}

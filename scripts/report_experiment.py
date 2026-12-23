@@ -22,6 +22,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("results", type=Path, help="results .jsonl file")
     ap.add_argument("--reference", default=None, help="config name for the paired comparison")
     ap.add_argument("--out-dir", type=Path, default=None)
+    ap.add_argument("--pool-config", help="config to pool against --reference")
+    ap.add_argument(
+        "--pool-cells", nargs="+", default=(), help="cell IDs for the pooled comparison"
+    )
     return ap
 
 
@@ -32,7 +36,14 @@ def main(argv: list[str] | None = None) -> int:
         if not rows:
             raise ValueError(f"no rows in {args.results}")
         out_dir = args.out_dir or args.results.parent
-        paths = write_report(rows, args.reference, out_dir, args.results.stem)
+        paths = write_report(
+            rows,
+            args.reference,
+            out_dir,
+            args.results.stem,
+            pool_config=args.pool_config,
+            pool_cells=args.pool_cells,
+        )
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

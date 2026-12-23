@@ -1,0 +1,26 @@
+name: main-core
+description: Frozen methods on all nine validation cells (D021).
+seeds: {first: 1000, last: 1099}
+configs:
+  - name: apf-13
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723}
+  - name: b1-48
+    method: b1
+    base: defaults
+    params: {eta: 0.1051, ka: 0.5866, kd: 2.633, rho0: 1.347}
+  - name: b4-17
+    method: b4
+    base: defaults
+    params: {attraction_cap: 2.773, barrier: braking, deadlock_gain: 2.882, gamma: 1.678, k1: 3.749, k2: 1.704, k_track: 1.298, obstacle_margin: 0.1769, pair_margin: 0.1769}
+cells:
+  - {scenario: S1, variant: medium, n: 5, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S2, n: 5, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S2, n: 10, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S4, n: 5, formation: wedge, a_max: 5, random_geometry: true}
+  - {scenario: S4, n: 10, formation: wedge, a_max: 5, random_geometry: true}
+  - {scenario: S4, variant: closed, n: 5, formation: wedge, a_max: 5, random_geometry: true}
+  - {scenario: S4, variant: closed, n: 10, formation: wedge, a_max: 5, random_geometry: true}
+  - {scenario: S3, variant: line, n: 10, formation: wedge, a_max: 5, random_geometry: true}

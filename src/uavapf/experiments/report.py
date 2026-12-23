@@ -21,6 +21,14 @@ from uavapf.experiments.stats import (
 from uavapf.paths import ensure_dir
 
 OUTCOMES = ("success", "collision", "timeout", "error")
+S4_COUNTS = ("s4_through", "s4_around", "s4_never")
+PAIRED_METRICS = {
+    "formation_error": "m",
+    "completion_time": "s",
+    "min_clearance": "m",
+    "control_effort": "m²/s³",
+    "rms_jerk": "m/s³",
+}
 
 
 def arrived(row: dict[str, Any]) -> float:
@@ -61,6 +69,11 @@ def cell_table(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
             counts = Counter(r["outcome"] for r in runs)
             ok = [r for r in runs if r["outcome"] != "error"]
             lo, hi = wilson_interval(counts["success"], len(runs))
+            coll_lo, coll_hi = wilson_interval(counts["collision"], len(ok))
+            passage = {}
+            for key in S4_COUNTS:
+                values = [r[key] for r in ok if r.get(key) is not None]
+                passage[key] = sum(values) if values else None
             out.append(
                 {
                     "cell": cell,
@@ -75,6 +88,10 @@ def cell_table(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
                     "median_formation_error": median_formation_error(runs),
                     "min_clearance": min((r["min_clearance"] for r in ok), default=math.nan),
                     "min_separation": min((r["min_separation"] for r in ok), default=math.nan),
+                    "collision_n": len(ok),
+                    "collision_ci_low": coll_lo,
+                    "collision_ci_high": coll_hi,
+                    **passage,
                 }
             )
     return out
@@ -125,12 +142,84 @@ def paired_table(
             lo, hi = bootstrap_mean_ci(diffs, n_boot=n_boot, seed=seed)
             row["arrived_diff"] = float(np.mean(diffs)) if diffs else math.nan
             row["arrived_diff_ci_low"], row["arrived_diff_ci_high"] = lo, hi
+            joint = [(a, o) for a, o in good if a["outcome"] == o["outcome"] == "success"]
+            row["n_joint_success"] = len(joint)
+            for metric in PAIRED_METRICS:
+                values = [
+                    (a[metric], o[metric])
+                    for a, o in joint
+                    if a.get(metric) is not None and o.get(metric) is not None
+                ]
+                row[f"{metric}_n"] = len(values)
+                for label, data in (
+                    ("ref", [a for a, _ in values]),
+                    ("cfg", [o for _, o in values]),
+                    ("diff", [o - a for a, o in values]),
+                ):
+                    row[f"median_{metric}_{label}"] = float(np.median(data)) if data else math.nan
             out.append(row)
     for event in ("success", "collision"):
         adjusted = holm([r[f"p_{event}"] for r in out])
         for r, p in zip(out, adjusted, strict=True):
             r[f"p_{event}_holm"] = p
     return out
+
+
+def pooled_comparison(
+    rows: Sequence[dict[str, Any]],
+    reference: str,
+    config: str,
+    cells: Sequence[str],
+    *,
+    n_boot: int = 10_000,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Pool matched cell-seed outcomes, with a 95% CI resampling whole seeds (T18).
+
+    Success differences are fractions (config minus reference). The raw two-sided
+    exact McNemar p-value uses discordant cell-seed counts. Errors count as failures.
+    """
+    if config == reference or not cells or len(set(cells)) != len(cells):
+        raise ValueError(
+            "pooling requires two distinct configs and a nonempty list of unique cells"
+        )
+    index = index_rows(rows)
+    by_seed: dict[int, list[int]] = {}
+    missing = 0
+    for cell in cells:
+        ref = index.get((cell, reference), {})
+        other = index.get((cell, config), {})
+        common = ref.keys() & other.keys()
+        if not common:
+            raise ValueError(f"no common seeds for {config!r} and {reference!r} in {cell!r}")
+        missing += len(ref.keys() ^ other.keys())
+        for s in common:
+            diff = int(other[s]["outcome"] == "success") - int(ref[s]["outcome"] == "success")
+            by_seed.setdefault(s, []).append(diff)
+    groups = [by_seed[s] for s in sorted(by_seed)]
+    config_only = sum(group.count(1) for group in groups)
+    reference_only = sum(group.count(-1) for group in groups)
+    totals = np.array([sum(group) for group in groups], dtype=np.float64)
+    sizes = np.array([len(group) for group in groups], dtype=np.float64)
+    # T18: each bootstrap draw reuses the same seed across all selected cells.
+    rng = np.random.default_rng(seed)
+    draws = rng.integers(len(groups), size=(n_boot, len(groups)))
+    samples = totals[draws].sum(axis=1) / sizes[draws].sum(axis=1)
+    lo, hi = np.quantile(samples, [0.025, 0.975])
+    return {
+        "config": config,
+        "reference": reference,
+        "cells": ", ".join(cells),
+        "n_seeds": len(groups),
+        "n_pairs": int(sizes.sum()),
+        "n_missing": missing,
+        "success_diff": float(totals.sum() / sizes.sum()),
+        "success_diff_ci_low": float(lo),
+        "success_diff_ci_high": float(hi),
+        "config_only": config_only,
+        "reference_only": reference_only,
+        "p_success": mcnemar_exact(reference_only, config_only),
+    }
 
 
 def _write_csv(path: Path, table: list[dict[str, Any]]) -> None:
@@ -147,7 +236,10 @@ def _f(x: float, fmt: str = ".2f") -> str:
 
 
 def markdown(
-    rows: Sequence[dict[str, Any]], cells: list[dict[str, Any]], paired: list[dict[str, Any]]
+    rows: Sequence[dict[str, Any]],
+    cells: list[dict[str, Any]],
+    paired: list[dict[str, Any]],
+    pooled: dict[str, Any] | None = None,
 ) -> str:
     """Markdown report: one table per cell, the paired table, provenance."""
     name = rows[0]["experiment"] if rows else "?"
@@ -157,8 +249,9 @@ def markdown(
             f"## {cell}",
             "",
             "| config | n | succ/coll/tout/err | success [Wilson 95%] | arrived (error = 0) | "
-            "med. e_F (m) | min clear. (m) | min sep. (m) |",
-            "|---|---|---|---|---|---|---|---|",
+            "med. e_F (m) | min clear. (m) | min sep. (m) | collisions/n [Wilson 95%, %] | "
+            "S4 through/around/never |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for c in (c for c in cells if c["cell"] == cell):
             lines.append(
@@ -166,7 +259,11 @@ def markdown(
                 f"{c['timeout']}/{c['error']} | {_f(100 * c['success_rate'], '.0f')} % "
                 f"[{_f(100 * c['success_ci_low'], '.0f')}, {_f(100 * c['success_ci_high'], '.0f')}]"
                 f" | {_f(c['arrived_fraction'], '.3f')} | {_f(c['median_formation_error'], '.3f')}"
-                f" | {_f(c['min_clearance'], '.3f')} | {_f(c['min_separation'], '.3f')} |"
+                f" | {_f(c['min_clearance'], '.3f')} | {_f(c['min_separation'], '.3f')}"
+                f" | {c['collision']}/{c['collision_n']} "
+                f"[{_f(100 * c['collision_ci_low'], '.1f')}, "
+                f"{_f(100 * c['collision_ci_high'], '.1f')}]"
+                f" | {'/'.join(_f(c[key], 'd') for key in S4_COUNTS)} |"
             )
         lines.append("")
     if paired:
@@ -178,20 +275,60 @@ def markdown(
             "c = config only. Δ arrived = config − reference, bootstrap 95 % CI. An error "
             "counts as not success and as arrived 0; the collision test leaves error pairs out.",
             "",
-            "| cell | config | pairs | missing | error pairs | success b/c | p (Holm) | "
-            "collision b/c | p (Holm) | Δ arrived [95% CI] |",
-            "|---|---|---|---|---|---|---|---|---|---|",
+            "| cell | config | pairs | missing | error pairs | success b/c | p raw | p Holm | "
+            "collision b/c | p raw | p Holm | Δ arrived [95% CI] |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for p in paired:
             lines.append(
                 f"| {p['cell']} | {p['config']} | {p['n_pairs']} | {p['n_missing']} | "
                 f"{p['n_error_pairs']} | {p['success_b']}/{p['success_c']} | "
-                f"{_f(p['p_success_holm'], '.3g')} | {p['collision_b']}/{p['collision_c']} | "
+                f"{_f(p['p_success'], '.3g')} | {_f(p['p_success_holm'], '.3g')} | "
+                f"{p['collision_b']}/{p['collision_c']} | {_f(p['p_collision'], '.3g')} | "
                 f"{_f(p['p_collision_holm'], '.3g')} | {_f(p['arrived_diff'], '+.3f')} "
                 f"[{_f(p['arrived_diff_ci_low'], '+.3f')}, "
                 f"{_f(p['arrived_diff_ci_high'], '+.3f')}] |"
             )
         lines.append("")
+        lines += [
+            "## Medians on jointly successful runs",
+            "",
+            "Each metric shows reference / config / median paired difference (config − reference).",
+            "",
+            "| cell | config | jointly successful pairs | "
+            + " | ".join(f"{metric} ({unit})" for metric, unit in PAIRED_METRICS.items())
+            + " |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        for p in paired:
+            metrics = [
+                " / ".join(
+                    _f(p[f"median_{metric}_{label}"], ".3f") for label in ("ref", "cfg", "diff")
+                )
+                for metric in PAIRED_METRICS
+            ]
+            lines.append(
+                f"| {p['cell']} | {p['config']} | {p['n_joint_success']} | "
+                + " | ".join(metrics)
+                + " |"
+            )
+        lines.append("")
+    if pooled:
+        lines += [
+            "## Pooled success comparison",
+            "",
+            f"{pooled['cells']}.",
+            "",
+            "| config | reference | seeds | pairs | missing | difference [95% CI] (pp) | "
+            "config only / reference only | exact p raw |",
+            "|---|---|---|---|---|---|---|---|",
+            f"| {pooled['config']} | {pooled['reference']} | {pooled['n_seeds']} | "
+            f"{pooled['n_pairs']} | {pooled['n_missing']} | {100 * pooled['success_diff']:+.2f} "
+            f"[{100 * pooled['success_diff_ci_low']:+.2f}, "
+            f"{100 * pooled['success_diff_ci_high']:+.2f}]"
+            f" | {pooled['config_only']}/{pooled['reference_only']} | {pooled['p_success']:.3g} |",
+            "",
+        ]
     commits = Counter((r.get("git_commit"), r.get("git_dirty")) for r in rows)
     hashes = {}
     for r in rows:
@@ -203,17 +340,31 @@ def markdown(
 
 
 def write_report(
-    rows: Sequence[dict[str, Any]], reference: str | None, out_dir: Path, stem: str
+    rows: Sequence[dict[str, Any]],
+    reference: str | None,
+    out_dir: Path,
+    stem: str,
+    *,
+    pool_config: str | None = None,
+    pool_cells: Sequence[str] = (),
 ) -> list[Path]:
-    """Write the cell CSV, the paired CSV (only with a reference) and the Markdown report."""
-    out_dir = ensure_dir(Path(out_dir))
+    """Write the cell, optional paired and pooled CSVs, and the Markdown report."""
+    pooled = None
+    if pool_config is not None or pool_cells:
+        if reference is None or pool_config is None:
+            raise ValueError("pooling requires both a reference and a config")
+        pooled = pooled_comparison(rows, reference, pool_config, pool_cells)
     cells = cell_table(rows)
     paired = paired_table(rows, reference) if reference is not None else []
+    out_dir = ensure_dir(Path(out_dir))
     paths = [out_dir / f"{stem}_cells.csv"]
     _write_csv(paths[0], cells)
     if reference is not None:
         paths.append(out_dir / f"{stem}_paired.csv")
         _write_csv(paths[-1], paired)
+    if pooled is not None:
+        paths.append(out_dir / f"{stem}_pooled.csv")
+        _write_csv(paths[-1], [pooled])
     paths.append(out_dir / f"{stem}_report.md")
-    paths[-1].write_text(markdown(rows, cells, paired), encoding="utf-8")
+    paths[-1].write_text(markdown(rows, cells, paired, pooled), encoding="utf-8")
     return paths

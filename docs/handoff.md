@@ -3,6 +3,40 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T18 · Codex → Người dùng
+- Đã làm: ghi kết quả vòng hai ở `daa1027`, chấp nhận D012–D018 và D020, chốt phương pháp
+  và kế hoạch phân tích ở D021. S4-closed N5 có 23/32 so với 5/32 lượt thành công
+  (apf-13 so với b4-17, McNemar chính xác hai phía, p thô = 0,00028). Kết quả gộp
+  S1+S2 thấp hơn 6,25 điểm phần trăm, vượt ngưỡng 5 điểm. Trình bày đánh đổi, hỏi
+  người hướng dẫn và không kết luận apf-13 vượt trội B4.
+- Cả năm tệp chính phân tích được và chạy thử ở chế độ `--dry-run --final`, khớp 10.300
+  lượt đã lên kế hoạch và ba mã băm đã chốt. Chỉ chạy mô phỏng thử trên bản sao đổi
+  tên với seed 33, bốn worker và thư mục kết quả tạm. Không chạy seed ≥ 1000.
+  Thứ tự trong cột kết quả là thành công / va chạm / hết thời gian / lỗi.
+
+  | Tệp | Kết quả seed 33 | Lượt chậm nhất (s) |
+  |---|---:|---:|
+  | main-core | 17 / 1 / 9 / 0 | 12,67 |
+  | main-ablation | 24 / 7 / 4 / 0 | 6,38 |
+  | main-amax | 15 / 4 / 5 / 0 | 7,44 |
+  | main-scale | 8 / 1 / 3 / 0 | 26,53 |
+  | main-unsat | 4 / 0 / 1 / 0 | 6,13 |
+
+- Báo cáo đọc JSONL vòng hai, kiểm tra mã băm đầu vào trước và sau, ghi kết quả vào
+  thư mục tạm. Sáu bộ đếm S4 đều khớp. Kết quả gộp S1+S2 là −6,25 điểm phần trăm
+  (CI bootstrap 95% [−10,16; −2,34]), với 0 lượt chỉ apf-13 thành công và 8 lượt
+  chỉ b4-17 thành công. CI lấy lại mẫu theo seed trên cả bốn ô.
+- Kiểm thử: 682/682 đạt với `uv run --no-sync pytest -q -p no:cacheprovider --basetemp <thư mục tạm>`
+  (8 ca mới). Lần đầu có 39 lỗi thiết lập vì Windows từ chối truy cập thư mục tạm mặc
+  định của pytest, nên chạy lại với thư mục riêng dưới `.pytest_tmp/codex`. Cả
+  `ruff check .` và `ruff format --check .` đều đạt.
+- Còn mở: mã và bài báo có khác biệt đã ghi từ D012, gồm Remark 2. Phiên này chỉ
+  chốt thiết kế thực nghiệm và bổ sung báo cáo. Các tham số đã chốt trong D021.
+- Người dùng đã xác nhận trực tiếp trong chat quyền commit và push T18 lên nhánh
+  `main` của kho GitHub `tvtuan632004/uav-swarm-apf`.
+- Tiếp theo: trao đổi với người hướng dẫn về đánh đổi. Có thể bổ sung T13h hoặc B2
+  trước lượt đầu tiên dùng seed ≥ 1000. Chạy các tệp chính một lần ở cùng một commit.
+
 ## 2026-12-23 · T17 (chỉ tài liệu) số liệu vòng 1, các lựa chọn đã chốt · Claude → Người dùng
 - Done (Đã làm): chỉ sửa `docs/decisions.md` (D020) và mục này. Không đổi code, test hay config.
 - Số liệu kiểm định vòng 1 (người dùng chạy và cung cấp; Claude chỉ kiểm phép cộng và p):

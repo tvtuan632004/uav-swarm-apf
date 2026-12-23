@@ -2,7 +2,34 @@
 
 3–5 lines per entry, newest on top.
 
-## 2026-12-23 · D020 (PROPOSED) · S4 closed, second and last tuning round, criteria vs B4
+## 2026-12-23 · D021 (ACCEPTED) · Frozen methods and main experiment analysis
+The paper method is apf-13 (preset `proposed`, hash `c85adca1ad9f0842`). The frozen
+baselines are b1-48 (`19de63396dc55949`) and b4-17 (`74667b54203b58f9`). Their exact
+parameters are copied from tuning2's validation file into
+[`main-core.yaml`](../configs/experiments/main-core.yaml). Code defaults stay in place.
+
+The five files in [T18](specs/T18-freeze-main-experiment.md) fix the wedge design at seeds
+1000–1099, with random S3/S4 geometry. They cover the nine validation cells, six single-option
+ablations, acceleration limits of 2 and 3 m/s², scaling to N20, and the unsaturated safety
+check for apf-13. These parameters are final. A method or variant, including planned T13h
+or B2, may be added only before the first run of any seed ≥ 1000. Run all five files once
+at the same commit.
+
+The primary comparison is apf-13 vs b4-17 success in S4-closed N5 at a_max = 5 m/s²,
+using the raw two-sided exact McNemar p-value. Always present the pooled S1+S2 success
+difference beside it (N5/N10, a_max = 5 m/s²), with a 95% bootstrap CI resampling whole
+seeds across the four cells. Make no non-inferiority claim. Report collisions per method
+and cell with 95% Wilson intervals, using completed non-error runs as the denominator
+and showing errors separately. All other hypothesis tests are secondary and Holm-adjusted
+within their table.
+
+Always disclose the open-S4 outcome and through/around counts, the discovery of the
+around-wall loophole after round one, and that ablations are not retuned. B4 is a centralised
+all-pairs QP and uses a_max in its controller. The apf-13 controller is unaware of a_max. The tuning
+validation found that all three frozen methods failed to complete S4 through the entrance
+at N10. Report the open and closed results in the main experiment.
+
+## 2026-12-23 · D020 (ACCEPTED) · S4 closed, second and last tuning round, criteria vs B4
 Round one (D018, `search.yaml`) is finished; rows at commit efab609 (before T16a), rankings
 recomputed with the T16a tie rule, same selection. Validation seeds 200–231, 32 runs per cell,
 successes apf-13 / b4-17 / b1-59: S1 N5 32/32/30, S1 N10 32/32/24, S2 N5 31/32/32, S2 N10
@@ -19,7 +46,29 @@ the raw p (one test fixed in advance, not Holm-adjusted); (3) pooled S1 and S2 s
 than 5 percentage points below b4. Failing (1) or (2) means the paper does not claim an
 advantage over b4. D019 stays reserved for T13h.
 
-## 2026-12-23 · D018 (PROPOSED) · Seed split, equal tuning budget, ranges, score
+Round-two validation was run at commit `daa1027`, on seeds 300–331 (32 runs per cell).
+
+| Cell | apf-13 | b4-17 | b1-48 |
+|---|---:|---:|---:|
+| S1 N5 | 32 | 32 | 24 |
+| S1 N10 | 31 | 32 | 24 |
+| S2 N5 | 29 | 32 | 32 |
+| S2 N10 | 28 | 32 | 31 |
+| S3-line N10 | 32 | 32 | 31 |
+| S4 N5 | 23 | 32 | 0 |
+| S4 N10 | 0 | 32 | 0 |
+| S4-closed N5 | 23 | 5 | 0 |
+| S4-closed N10 | 0 | 0 | 0 |
+| Total successes / 288 | 198 | 229 | 142 |
+| Collisions | 1 | 0 | 17 |
+
+Criterion (1) passed (1 ≤ 2). Criterion (2) passed (21 apf-only vs 3 b4-only successes,
+raw exact McNemar p = 0.00028). Criterion (3) failed: 120/128 vs 128/128, a difference of
+−6.25 percentage points against the unchanged −5 point limit. D020 specified no consequence
+for failing (3) alone. Apply the user's round-one roadmap rule to present this as a trade-off
+and ask the advisor. The paper must not claim that the proposed method outperforms B4.
+
+## 2026-12-23 · D018 (ACCEPTED) · Seed split, equal tuning budget, ranges, score
 Seeds: 0–99 pilots and trials; 100–115 tuning (stage 1: 100–103, stage 2: 104–115); 200–231
 validation; ≥ 1000 only for the main experiment (runner flag `--final`). Budget per method: 64
 scrambled-Sobol configs (00 = current default) × 6 cells × 4 seeds, then the best 8 × 12 seeds;
@@ -28,21 +77,21 @@ validation of the best 1 plus the defaults on 7 cells × 32 seeds. Ranges and ce
 for collision or error, else 0.5·success + 0.5·arrived_fraction; per config the mean over cells
 of the mean over seeds; ties: lower median formation error, then config order (T16).
 
-## 2026-12-23 · D017 (PROPOSED) · Baseline B4: centralised HOCBF-QP with OSQP
+## 2026-12-23 · D017 (ACCEPTED) · Baseline B4: centralised HOCBF-QP with OSQP
 `baselines.HOCBFController`: capped-attraction tracking (k_a 1, F 2, K 1.6; no T1–T4) filtered
 by one QP per call, min ½‖u − u_nom‖² + ½·1e4‖s‖², rows b̈ + 3ḃ + 2b ≥ −slack (8 nearest
 obstacles, all pairs, margins 0.1 m), input octagon inside ‖u_i‖ ≤ a_max. Options: "braking"
 barrier (Wang et al. 2017, eqs. (3), (6)), smooth left deadlock perturbation k_p. A failed
 solve brakes at a_max. No reset; every gain is a config field (T17, same budget).
 
-## 2026-12-23 · D016 (PROPOSED) · Seeded random S3/S4 geometry; law preset "proposed"
+## 2026-12-23 · D016 (ACCEPTED) · Seeded random S3/S4 geometry; law preset "proposed"
 `GeneratorParams.random_geometry` (default False: every scenario bit-for-bit unchanged) draws
 from the scenario rng, before the start noise: S3-line radius U(1, 2), shift U(±3)×U(±1) m;
 S3-u depth U(3, 5), extra width U(2, 4), shift U(±2)×U(±0.5); S4 corridor U(max(3, 0.5W), 0.8W),
 length U(4, 10), shift U(±2)×U(±1). S3 is redrawn until a nominal straight path is blocked.
 S1, S2, S5 unchanged. Preset "proposed" (D012–D015 options) lives only in `control/presets.py`.
 
-## 2026-12-23 · D015 (PROPOSED) · Capped attraction
+## 2026-12-23 · D015 (ACCEPTED) · Capped attraction
 `APFConfig.attraction_cap = F`: U_a = k_a l²(√(1 + ‖x‖²/l²) − 1), l = F/k_a, so the attraction
 force stays below F and its damping block is the exact Hessian (0 ≺ H_a ⪯ k_a I). With the
 absolute-frame gyro and obstacle damping the unsaturated energy grows at most linearly,
@@ -51,19 +100,19 @@ vs R = 3 without cap gave collisions 5 → 1 (a_max 3), 3 → 0 (a_max 5), slowe
 options changed at once, so the cap alone is not isolated (T13g review).
 Default F = ∞ (unchanged) until decided.
 
-## 2026-12-23 · D014 (PROPOSED) · Gyroscopic force on the absolute velocity under tracking
+## 2026-12-23 · D014 (ACCEPTED) · Gyroscopic force on the absolute velocity under tracking
 Option `TrackingController(..., gyro_frame="absolute")`: ω_i × v_i instead of ω_i × e_i (ω_i
 unchanged). It does no work on v, which removes the W-linear term of the T13d bound and gives
 √W ≤ √(W0 + A t) + √(N k_a/2)·(path length) (paper-notes, T13e). Default stays "relative"
 (Remark 2) until the pilot and the paper owner decide.
 
-## 2026-12-23 · D013 (PROPOSED) · Bounded goal factor in T1
+## 2026-12-23 · D013 (ACCEPTED) · Bounded goal factor in T1
 `APFConfig.goal_cap = R`: h(g) = gⁿ/(1 + (g/R)ⁿ) replaces gⁿ (g to the final slot, D010).
 Near the slot h ≈ gⁿ (GNRON fix kept); far away h < Rⁿ, so the repulsion is no longer
 inflated by gⁿ (T13d stall diagnosis). Cost: a smaller guaranteed obstacle margin for the
 same energy. Default R = ∞ (unchanged) until decided.
 
-## 2026-12-23 · D012 (PROPOSED) · Obstacle damping uses v under tracking; three-way outcome
+## 2026-12-23 · D012 (ACCEPTED) · Obstacle damping uses v under tracking; three-way outcome
 Under tracking the obstacle block [Q_ik]_+ of D multiplies the absolute velocity v_i, not
 e_i = v_i − ċ (obstacles are static); attraction and pair blocks keep e, the gyro keeps ω×e.
 The old law put +K_r[Q]_+ċ into the obstacle for an agent at rest (T13c). It stays as the
