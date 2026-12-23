@@ -1,5 +1,12 @@
 # Kế hoạch code và thực nghiệm (bản 2.2): Claude + Codex
 
+Cập nhật 23/12/2026 (T17): vòng tinh chỉnh 1 (D018) đã xong. Thêm S4 biến thể "closed" (tường
+lối vào dài 30 m về mỗi phía ngoài đội hình; cùng seed thì cùng hành lang, điểm xuất phát và
+slot), ba cột S4 trong dòng kết quả (qua hành lang / vòng qua đầu tường / không qua), file vòng 2
+`configs/tuning/search2.yaml` (vòng **cuối**, seed 116–131 và kiểm định 300–331) và tiêu chí
+so với B4 (D020 PROPOSED). Cả hai biến thể S4 đều được báo cáo. Người dùng chạy vòng 2. D019
+vẫn dành cho T13h.
+
 Cập nhật 23/12/2026 (T16): runner thực nghiệm (`scripts/run_experiment.py`, chạy tiếp được,
 một dòng cho mỗi lượt), bộ sinh các giai đoạn tinh chỉnh cùng ngân sách (`scripts/make_tuning.py`,
 D018 PROPOSED) và báo cáo thống kê (`scripts/report_experiment.py`). T16 làm trước T14; T13h dời
@@ -76,7 +83,7 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T13h | push_cap và điều kiện an toàn khi bão hòa (sau T16) | Claude | Claude | Codex | Điều kiện có chứng minh; pilot 128 lượt | ⬜ đã có prompt, dùng D019 |
 | T14 | Baseline B2 Olfati-Saber | Claude | Codex | Claude | Tái hiện lưới α như bài gốc | ⬜ |
 | T15 | B3 (Hessian đầy đủ), B5 (ORCA); B4 đã tách thành T15a | Claude | Codex | Claude | Cả hai chạy trên S1–S5 không lỗi | ⬜ |
-| T17 | Chạy tinh chỉnh theo D018 (giai đoạn 1, 2, kiểm định; người dùng chạy), chọn cấu hình cuối | Claude | Người dùng chạy | Claude | `configs/final.yaml` | ⬜ |
+| T17 | S4 "closed", cột S4 qua/vòng/không qua, `search2.yaml` (vòng tinh chỉnh 2, cuối; D020); người dùng chạy vòng 1 (xong) và vòng 2, chọn cấu hình cuối | Claude | Claude (code); người dùng chạy | Codex | Thử 48 lượt khớp; `configs/final.yaml` sau vòng 2 | 🔶 code xong, chờ vòng 2 và Codex review |
 | T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | ⬜ |
 | T19 | Hình, bảng, Results trong `main.tex` | Claude | Codex xuất hình | Claude viết | Bài biên dịch với số thật | ⬜ |
 | T20 | ROS 2 + PX4 SITL (sau khi cài Ubuntu) | Claude | Codex | Claude | 5 UAV qua S1 trong Gazebo | ⬜ |
@@ -89,7 +96,7 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | 2–3 | 19/10–1/11 | T14 (B2), T15 phần B3 | |
 | 4–5 | 2–15/11 | T15 phần B4, B5 | Đủ 5 baseline |
 | 6 | 16–22/11 | T16 (Monte Carlo) | 500 lượt tái lập |
-| 7–8 | 23/11–6/12 | T17 (tinh chỉnh) | `configs/final.yaml` |
+| 7–8 | 23/11–6/12 | T17 (tinh chỉnh: vòng 1 xong, vòng 2 là vòng cuối) | `configs/final.yaml` |
 | 9–11 | 7–27/12 | T18 (thực nghiệm, ablation, quét a_max) | Bảng kết quả + CI 95% |
 | 12–13 | 28/12–10/1 | T19 (viết Results) | Bài biên dịch với số thật |
 | 14–16 | 11–31/1 | Vùng đệm, sửa theo góp ý thầy; mốc quyết định 31/1 | |

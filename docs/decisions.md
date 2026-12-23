@@ -2,6 +2,19 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-23 · D020 (PROPOSED) · S4 closed, second and last tuning round, criteria vs B4
+Round one (D018, `search.yaml`) is finished: stage 1 seeds 100–103, stage 2 104–115, validation
+200–231; tuned B4 b4-17, against apf-13 (validation numbers are in the user's results, not in
+the repo). Only after seeing that result was it found that b4-17 reaches S4 success partly by
+flying around the end of the entrance wall, which extends 6 m beyond the formation. Both S4
+variants are reported: S4 unchanged and S4-closed (wall 30 m beyond the formation, T17). Round
+two (`search2.yaml`: round one's methods, ranges, Sobol seed, budget and score; cells add random
+S4-closed N = 5, 10; seeds 116–131, validation 300–331) is the last. Criteria for the best apf
+against the best b4 on validation seeds 300–331 (9 cells, 288 pairs): (1) apf collisions ≤ 2;
+(2) S4-closed N = 5: apf success higher than b4, exact McNemar p < 0.05; (3) pooled S1 and S2
+success not more than 5 percentage points below b4. Failing (1) or (2) means the paper does not
+claim an advantage over b4. D019 stays reserved for T13h.
+
 ## 2026-12-23 · D018 (PROPOSED) · Seed split, equal tuning budget, ranges, score
 Seeds: 0–99 pilots and trials; 100–115 tuning (stage 1: 100–103, stage 2: 104–115); 200–231
 validation; ≥ 1000 only for the main experiment (runner flag `--final`). Budget per method: 64

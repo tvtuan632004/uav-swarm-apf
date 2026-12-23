@@ -26,7 +26,14 @@ import uavapf
 from uavapf.baselines import HOCBFConfig, HOCBFController, KhatibConfig, KhatibController
 from uavapf.control import APFController, StallReset, TrackingController
 from uavapf.experiments.spec import FINAL_SEED, Cell, Experiment, RunConfig
-from uavapf.metrics import RunMetrics, collision_mask, evaluate_run, run_outcome
+from uavapf.metrics import (
+    RunMetrics,
+    collision_mask,
+    entrance_wall,
+    evaluate_run,
+    passage_counts,
+    run_outcome,
+)
 from uavapf.paths import ensure_dir, results_root
 from uavapf.scenarios import GeneratorParams, make_scenario
 from uavapf.sim import simulate
@@ -43,6 +50,7 @@ EPS_P = 0.3  # m, Table 4 (same as scripts/pilot.py)
 STOP_SPEED = 0.05  # m/s, stop rule of scripts/pilot.py
 METRIC_FIELDS = tuple(f.name for f in dataclasses.fields(RunMetrics))
 B4_FIELDS = ("solver_failures", "solver_inaccurate", "max_slack", "call_ms_swarm")
+PASSAGE_FIELDS = ("s4_through", "s4_around", "s4_never")  # T17 §2: S4 only, else null
 TIMING_FIELDS = ("wall_s", "call_ms_swarm")  # the only fields that may differ on a repeat
 LAW_KEYS = ("obstacle_damping", "gyro_frame")
 
@@ -113,7 +121,16 @@ def error_row(job: Job, message: str, wall: float | None = None) -> dict[str, An
     row = _identity(job) | {"dt": job.cell.dt, "outcome": "error", "error": message}
     row |= {"arrived_fraction": None} | dict.fromkeys(METRIC_FIELDS)
     row |= {"success": False, "max_speed": None} | dict.fromkeys(B4_FIELDS)
+    row |= dict.fromkeys(PASSAGE_FIELDS)
     return row | {"wall_s": wall, "params": job.config.params_dict()}
+
+
+def passage_columns(cell: Cell, obstacles, p: np.ndarray) -> dict[str, int | None]:
+    """T17 §2: agents through the corridor, around the wall, never across (S4 only)."""
+    if cell.scenario != "S4":
+        return dict.fromkeys(PASSAGE_FIELDS)
+    counts = passage_counts(p, entrance_wall(obstacles))
+    return {f"s4_{key}": value for key, value in counts.items()}
 
 
 def simulate_job(job: Job) -> dict[str, Any]:
@@ -185,6 +202,7 @@ def simulate_job(job: Job) -> dict[str, Any]:
         }
     else:
         row |= dict.fromkeys(B4_FIELDS)
+    row |= passage_columns(cell, scn.obstacles, traj.p)
     return row | {"wall_s": wall, "params": job.config.params_dict()}
 
 

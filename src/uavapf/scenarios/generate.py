@@ -29,7 +29,7 @@ VARIANTS = {
     "S1": ("medium", "sparse", "dense"),
     "S2": (None,),
     "S3": ("line", "u"),
-    "S4": (None,),
+    "S4": (None, "closed"),
     "S5": ("groups", "swap"),
 }
 
@@ -66,6 +66,7 @@ class GeneratorParams:
     wall_radius: float = 0.5
     wall_pitch: float = 0.8
     wall_extent: float = 6.0  # beyond the formation half-width
+    closed_wall_extent: float = 30.0  # T17: S4 "closed", beyond the outermost start/slot
     # S5
     swap_min_radius: float = 5.0
     # T13g random S3/S4 geometry (D016); False keeps every scenario bit-for-bit unchanged
@@ -244,7 +245,10 @@ def _s3(prm, variant, start, slots):
     return cyl
 
 
-def _s4(prm, start, slots, corridor: float | None = None):
+def _s4(prm, start, slots, corridor: float | None = None, closed: bool = False):
+    """Corridor and entrance wall; ``closed`` (T17) appends an extension of the entrance wall
+    to ``closed_wall_extent`` beyond the outermost start or slot on each side, so the open
+    obstacle list is a prefix of the closed one."""
     width = float(np.ptp(slots[:, 1]))
     w = max(prm.corridor_min_width, prm.corridor_ratio * width) if corridor is None else corridor
     if w >= width:
@@ -254,11 +258,20 @@ def _s4(prm, start, slots, corridor: float | None = None):
         )
     mid, r, pitch = 0.5 * sum(_span(start, slots)), prm.wall_radius, prm.wall_pitch
     y_in = w / 2 + r
-    y_out = 0.5 * float(np.ptp(np.r_[start[:, 1], slots[:, 1]])) + prm.wall_extent
+    half = 0.5 * float(np.ptp(np.r_[start[:, 1], slots[:, 1]]))
+    y_out = half + prm.wall_extent
     x0, x1 = mid - prm.corridor_length / 2, mid + prm.corridor_length / 2
     walls = _wall(x0, y_in, x1, y_in, r, pitch) + _wall(x0, -y_in, x1, -y_in, r, pitch)
     walls += _wall(x0, y_in + pitch, x0, y_out, r, pitch)
     walls += _wall(x0, -y_in - pitch, x0, -y_out, r, pitch)
+    if closed:  # T17: same corridor, wall extended on both sides (spec T17 §1)
+        ys = np.r_[start[:, 1], slots[:, 1]]
+        y_hi = float(ys.max()) + prm.closed_wall_extent
+        y_lo = float(ys.min()) - prm.closed_wall_extent
+        if y_hi < y_out + pitch or y_lo > -y_out - pitch:
+            raise ValueError("S4 closed: closed_wall_extent is too short to extend the wall")
+        walls += _wall(x0, y_out + pitch, x0, y_hi, r, pitch)
+        walls += _wall(x0, -y_out - pitch, x0, y_lo, r, pitch)
     return walls
 
 
@@ -293,7 +306,7 @@ def _s3_random(rng, prm, variant, start, slots):
     raise ValueError(f"S3 random geometry: no blocked straight path in {prm.rg_max_draws} draws")
 
 
-def _s4_random(rng, prm, start, slots):
+def _s4_random(rng, prm, start, slots, closed: bool = False):
     """T13g / D016: S4 with drawn corridor width, length and shift."""
     width = float(np.ptp(slots[:, 1]))
     lo = max(prm.corridor_min_width, prm.corridor_ratio * width)
@@ -307,13 +320,17 @@ def _s4_random(rng, prm, start, slots):
     length = rng.uniform(*prm.rg_corridor_length)
     dx, dy = rng.uniform(*prm.rg_corridor_dx), rng.uniform(*prm.rg_corridor_dy)
     local = dataclasses.replace(prm, corridor_length=length)
-    return _shift(_s4(local, start, slots, corridor=w), dx, dy)
+    return _shift(_s4(local, start, slots, corridor=w, closed=closed), dx, dy)
 
 
 # --------------------------------------------------------------------------- #
 # Public entry point
 # --------------------------------------------------------------------------- #
+_SAME_STREAM = {("S4", "closed"): None}  # T17: S4-closed draws exactly what S4 draws
+
+
 def _rng(scenario_id: str, n: int, formation: str, variant, seed: int) -> np.random.Generator:
+    variant = _SAME_STREAM.get((scenario_id, variant), variant)
     key = f"{scenario_id}|{n}|{formation}|{variant}"
     return np.random.default_rng([seed, zlib.crc32(key.encode())])
 
@@ -387,9 +404,9 @@ def make_scenario(
     elif scenario_id == "S3":
         obstacles = _s3(prm, variant, nominal, slots)
     elif scenario_id == "S4" and prm.random_geometry:
-        obstacles = _s4_random(rng, prm, nominal, slots)
+        obstacles = _s4_random(rng, prm, nominal, slots, closed=variant == "closed")
     elif scenario_id == "S4":
-        obstacles = _s4(prm, nominal, slots)
+        obstacles = _s4(prm, nominal, slots, closed=variant == "closed")
     else:
         obstacles = []
 

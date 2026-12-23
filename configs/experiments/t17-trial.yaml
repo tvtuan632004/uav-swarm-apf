@@ -1,0 +1,21 @@
+# T17 step 5 trial: apf-13 and b4-17 exactly as stage 1 of configs/tuning/search.yaml generates
+# them (same config hashes, checked by tests/test_t17_s4_closed.py), random S4 closed with N = 5
+# and 10, and random S4 with N = 5; wedge, a_max = 5, seeds 0-7 (48 runs).
+name: t17-trial
+description: T17 trial, S4 closed vs S4; compare with the user's independent run. No tuning.
+seeds: {first: 0, last: 7}
+configs:
+  - name: apf-13
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496,
+             kr: 0.07063, rho0: 2.723}
+  - name: b4-17
+    method: b4
+    base: defaults
+    params: {attraction_cap: 2.773, barrier: braking, deadlock_gain: 2.882, gamma: 1.678,
+             k1: 3.749, k2: 1.704, k_track: 1.298, obstacle_margin: 0.1769, pair_margin: 0.1769}
+cells:
+  - {scenario: S4, variant: closed, n: 5, formation: wedge, a_max: 5, random_geometry: true}
+  - {scenario: S4, variant: closed, n: 10, formation: wedge, a_max: 5, random_geometry: true}
+  - {scenario: S4, n: 5, formation: wedge, a_max: 5, random_geometry: true}

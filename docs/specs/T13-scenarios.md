@@ -49,7 +49,8 @@ def make_scenario(
 ```
 
 Variants: S1 → "sparse" | "medium" (default) | "dense"; S3 → "line" (default) | "u";
-S5 → "groups" (default) | "swap"; others take none. Name = f"{id}-{variant}-{shape}-N{n}-s{seed}" (shape = formation; "line" / "ring" for S5).
+S5 → "groups" (default) | "swap"; S4 → none (default) | "closed" (T17: same draws, entrance
+wall 30 m beyond the formation, `docs/specs/T17-s4-closed-tuning2.md`); S2 takes none. Name = f"{id}-{variant}-{shape}-N{n}-s{seed}" (shape = formation; "line" / "ring" for S5).
 Invalid id / formation / variant / n < 1 → `ValueError`.
 
 ## 4. Open questions for the user
