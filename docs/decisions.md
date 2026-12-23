@@ -3,17 +3,21 @@
 3–5 lines per entry, newest on top.
 
 ## 2026-12-23 · D020 (PROPOSED) · S4 closed, second and last tuning round, criteria vs B4
-Round one (D018, `search.yaml`) is finished: stage 1 seeds 100–103, stage 2 104–115, validation
-200–231; tuned B4 b4-17, against apf-13 (validation numbers are in the user's results, not in
-the repo). Only after seeing that result was it found that b4-17 reaches S4 success partly by
-flying around the end of the entrance wall, which extends 6 m beyond the formation. Both S4
-variants are reported: S4 unchanged and S4-closed (wall 30 m beyond the formation, T17). Round
-two (`search2.yaml`: round one's methods, ranges, Sobol seed, budget and score; cells add random
-S4-closed N = 5, 10; seeds 116–131, validation 300–331) is the last. Criteria for the best apf
-against the best b4 on validation seeds 300–331 (9 cells, 288 pairs): (1) apf collisions ≤ 2;
-(2) S4-closed N = 5: apf success higher than b4, exact McNemar p < 0.05; (3) pooled S1 and S2
-success not more than 5 percentage points below b4. Failing (1) or (2) means the paper does not
-claim an advantage over b4. D019 stays reserved for T13h.
+Round one (D018, `search.yaml`) is finished; rows at commit efab609 (before T16a), rankings
+recomputed with the T16a tie rule, same selection. Validation seeds 200–231, 32 runs per cell,
+successes apf-13 / b4-17 / b1-59: S1 N5 32/32/30, S1 N10 32/32/24, S2 N5 31/32/32, S2 N10
+28/32/32, S3-line N10 32/32/23, S4 N5 23/32/0, S4 N10 1/30/0; total of 224 179/222/141;
+collisions 0/0/19. S4 N5, apf-13 vs b4-17: discordant pairs 0 and 9, exact McNemar p = 0.0039.
+Only after seeing that result was it found that b4-17 reaches S4 success partly by flying
+around the end of the entrance wall, which extends 6 m beyond the formation. Both S4 variants
+are reported: S4 unchanged and S4-closed (wall 30 m beyond the outermost start or slot, T17).
+Round two (`search2.yaml`: round one's methods, ranges, Sobol seed, budget and score; cells add
+random S4-closed N = 5, 10; seeds 116–131, validation 300–331) is the last. Criteria for the
+best apf against the best b4 on validation seeds 300–331 (9 cells, 288 pairs): (1) apf
+collisions ≤ 2; (2) S4-closed N = 5: apf success higher than b4, exact McNemar p < 0.05, using
+the raw p (one test fixed in advance, not Holm-adjusted); (3) pooled S1 and S2 success not more
+than 5 percentage points below b4. Failing (1) or (2) means the paper does not claim an
+advantage over b4. D019 stays reserved for T13h.
 
 ## 2026-12-23 · D018 (PROPOSED) · Seed split, equal tuning budget, ranges, score
 Seeds: 0–99 pilots and trials; 100–115 tuning (stage 1: 100–103, stage 2: 104–115); 200–231

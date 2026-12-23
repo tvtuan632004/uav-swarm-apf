@@ -3,6 +3,46 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T17 (chỉ tài liệu) số liệu vòng 1, các lựa chọn đã chốt · Claude → Người dùng
+- Done (Đã làm): chỉ sửa `docs/decisions.md` (D020) và mục này. Không đổi code, test hay config.
+- Số liệu kiểm định vòng 1 (người dùng chạy và cung cấp; Claude chỉ kiểm phép cộng và p):
+  - Seed kiểm định 200–231, mỗi ô 32 lượt. Dòng kết quả ghi ở commit `efab609` (trước T16a).
+    Người dùng đã tính lại xếp hạng theo luật hòa của T16a: các config được chọn không đổi.
+  - Số lượt thành công, apf-13 / b4-17 / b1-59:
+
+    | ô | apf-13 | b4-17 | b1-59 |
+    |---|---|---|---|
+    | S1 N5 | 32 | 32 | 30 |
+    | S1 N10 | 32 | 32 | 24 |
+    | S2 N5 | 31 | 32 | 32 |
+    | S2 N10 | 28 | 32 | 32 |
+    | S3-line N10 | 32 | 32 | 23 |
+    | S4 N5 | 23 | 32 | 0 |
+    | S4 N10 | 1 | 30 | 0 |
+    | tổng (trên 224) | 179 | 222 | 141 |
+    | va chạm | 0 | 0 | 19 |
+
+  - S4 N5, apf-13 so với b4-17: cặp lệch 0 và 9, McNemar chính xác p = 2/2⁹ = 0,0039.
+    Tổng và p khớp khi Claude tính lại.
+  - Đã ghi vào D020 (thay câu "số liệu không có trong repo").
+- Đã chốt (người dùng):
+  - Giữ cách dựng tường closed của Claude: nối thêm trụ sau đầu tường cũ, S4 là phần đầu của
+    S4-closed. Bản của người dùng dựng lại cả tường với bước trụ mới. Hai cách chỉ khác ở
+    apf-13: N5 seed 0 và N10 seed 7.
+  - Người dùng chạy lại thử 48 lượt ở `daa1027` và ra đúng số của Claude ở mọi ô.
+  - 30 m đo từ điểm xuất phát hoặc slot xa nhất; lần cắt cuối, theo cả hai chiều, quyết định
+    nhãn; số quyết định D020.
+  - Tiêu chí (2) của D020 là một phép thử đặt trước, nên dùng p McNemar chính xác **thô**,
+    không chỉnh Holm. Đã ghi vào D020. Trong CSV của báo cáo đó là cột `p_success`; bảng
+    Markdown chỉ hiện `p_success_holm`.
+- Các open issue của mục T17 bên dưới đã xong: số liệu vòng 1, cách dựng tường closed, p thô
+  hay Holm, nhãn theo lần cắt cuối. Còn lại:
+  - báo cáo chưa tổng hợp ba cột S4 (chỉ có trong jsonl);
+  - Codex vẫn cần review T13f–T17.
+- Tests: không chạy, vì không đổi code (lượt trước: 674/674 ở `407baa8`).
+- Next: vòng 2 đang chạy ở `daa1027` (người dùng, ngoài repo). Sau kiểm định, so apf tốt nhất
+  với b4 tốt nhất theo ba tiêu chí của D020.
+
 ## 2026-12-23 · T17 S4 closed, cột S4 qua/vòng, thiết lập vòng tinh chỉnh 2 · Claude → Người dùng, Codex (review)
 - Done (Đã làm). Code ở commit `407baa8`; spec `docs/specs/T17-s4-closed-tuning2.md`; D020
   PROPOSED; `docs/plan.md` cập nhật; `docs/specs/T13-scenarios.md` thêm một dòng về biến thể.
