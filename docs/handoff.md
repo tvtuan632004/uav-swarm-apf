@@ -3,6 +3,64 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T16a sửa runner, xếp hạng và báo cáo trước khi tinh chỉnh · Claude → Người dùng, Codex (review)
+- Done (Đã làm). Code ở commit `67f7c83`; spec cập nhật trong `docs/specs/T16-runner-tuning.md` (§2–§4 và §6 mới):
+  1. Xếp hạng so sánh `round(score, 9)`, rồi median e_F thấp hơn, rồi thứ tự config
+     (`tuning.py`). Điểm lưu trong file xếp hạng là điểm đã làm tròn.
+  2. `rank_stage` từ chối dòng trùng (config, cell, seed), kể cả khi khác hash.
+  3. Runner từ chối chạy hoặc chạy tiếp khi cây mã nguồn dirty hoặc không rõ (git lỗi), trừ khi
+     có `--allow-dirty`. Nó cũng từ chối khi file kết quả đã có dòng ghi từ cây dirty, vì nếu
+     không thì một lượt dirty rồi chạy tiếp trên cây sạch vẫn trộn được code. Kiểm tra commit và
+     hash giữ nguyên; `--allow-dirty` không thay cho `--allow-mixed`.
+  4. Báo cáo: lỗi tính là "không thành công" trong McNemar success và là arrived = 0 trong trung
+     bình theo ô và trong hiệu cặp. Kiểm định collision vẫn bỏ cặp có lỗi. Số lỗi vẫn hiện trong
+     cả hai bảng; `n_pairs` giờ là mọi seed chung.
+  5. Test mới: mọi tham số được tinh chỉnh (và hai tùy chọn luật của apf) đến đúng controller,
+     so từng trường, cho apf, b1 và b4.
+  6. File giai đoạn có khóa `search_digest`. `make_tuning.py --stage 2|validation` từ chối nếu
+     dòng của giai đoạn trước đến từ hơn một commit, từ cây dirty hoặc không rõ, hoặc nếu file
+     giai đoạn được viết từ digest khác (hay không có digest).
+- Test cũ đã sửa, chỉ chỗ mã hóa hành vi được sửa ở đây:
+  - `tests/test_t16_runner.py::test_cli_dry_run_and_refusals`: thay `provenance` bằng PROV sạch.
+    Trước đây test này dùng trạng thái git thật, mà cây dirty giờ bị từ chối.
+  - `tests/test_t16_tuning_stats.py::test_paired_table_accounting`: `n_pairs` 3 → 4; success b/c
+    1/2 → 2/2; Δ arrived tính trên 4 cặp với lỗi = 0.
+  - `tests/test_t16_tuning_stats.py::test_cell_table_counts`: arrived (0.6+1+1+1)/4 →
+    (0.6+0+1+1+1)/5.
+  - Test mới: `tests/test_t16a_fixes.py` (12 test). Kiểm tra đột biến: 16/16 bị bắt. Trong đó
+    có: bỏ làm tròn, bỏ kiểm tra trùng, bỏ kiểm tra dirty, chỉ coi True là dirty, bỏ tham số
+    b1/b4, apf chỉ nhận hai cap, bỏ kiểm tra giai đoạn trước, không ghi digest, và ba thay đổi
+    trong báo cáo.
+- Tests: 608/608 passed (`uv run --offline pytest -q -p no:cacheprovider --basetemp
+  .pytest_tmp/codex/t16a-full`, `UV_PROJECT_ENVIRONMENT=.venv-codex`); `ruff check .` sạch;
+  `ruff format --check .`: 92 file đã định dạng.
+- Diễn tập (chạy trên cây sạch ở `67f7c83`, kết quả trong thư mục tạm, **đã xóa**):
+  - Search thu nhỏ: một ô S5-swap N = 2, apf base proposed, 2 config (apf-0, apf-1 với
+    eta 0.528). Stage 1 seed 50–51, stage 2 seed 52–53, validation seed 54–55.
+  - Chạy đủ: stage 1 (4 lượt, 7 s, `--workers 2`); chạy lại thì "to run 0"; stage 2 (giữ 1);
+    validation; báo cáo.
+  - Hai config hòa tuyệt đối: điểm 1.0 và e_F bằng nhau, vì eta chỉ tác động lên lực đẩy chướng
+    ngại vật, mà S5-swap không có chướng ngại vật. Thứ tự config phân xử, giữ apf-0. Validation
+    chỉ còn apf-0, vì config mặc định được gộp trùng.
+  - Bảng cặp được thử trên stage 1 (apf-1 so với apf-0). Mọi dòng có `git_dirty` = false và
+    commit `67f7c83`.
+- B4 (mục 7, số liệu do người dùng kiểm, không phải Claude): ở a_max = 5, max slack < 0.001 m/s²,
+  giới hạn đầu vào không bao giờ chạm, và giới hạn rộng hơn cho kết quả giống hệt trong 48 lượt
+  chạy cặp. Vì vậy giữ nguyên slack theo agent và giới hạn đầu vào (bát giác 0.95 a_max, đứng
+  0.3 a_max). **Phải kiểm lại ở a_max = 2 và 3** trước khi dùng B4 ở các mức đó.
+- Open issues:
+  - Barrier "braking" của B4 không hỗ trợ a_max = inf (ValueError, nên mọi lượt chạy thành
+    dòng error). Cần quyết định trước thực nghiệm chính nếu B4 tốt nhất dùng braking.
+  - Một `stage1.yaml` viết trước T16a không có `search_digest`, nên stage 2 sẽ từ chối. Hãy viết
+    lại bằng `make_tuning.py ... --stage 1 --force` ở commit này. Hash config không đổi; tinh
+    chỉnh chưa chạy nên không mất gì.
+  - Nit từ review vẫn còn: file xếp hạng được ghi trước khi kiểm tra ghi đè file giai đoạn; dòng
+    error ghi `dt` = null.
+  - Review T13f/T13g/T15a/T16 của Claude không độc lập; Codex vẫn cần review cả T16a.
+- Next (người dùng): dùng các lệnh của mục T16 bên dưới, không đổi gì. Chạy từ cây **sạch** ở
+  commit cuối của T16a; runner giờ từ chối cây dirty. Không commit giữa lúc ngắt và lúc chạy
+  tiếp một giai đoạn.
+
 ## 2026-12-23 · Review T13f, T13g, T15a, T16 (`git diff 799f5c4 aee880d`) · Claude (thay vai Codex) → Người dùng, Codex
 - **Review này KHÔNG độc lập.** Prompt viết cho Codex nhưng được giao cho Claude, chính tác giả của
   cả bốn nhiệm vụ. Claude đọc lại diff và tự tính lại mọi thứ, không dựa vào handoff cũ. Codex vẫn
