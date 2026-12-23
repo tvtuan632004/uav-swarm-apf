@@ -3,6 +3,109 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T17 S4 closed, cột S4 qua/vòng, thiết lập vòng tinh chỉnh 2 · Claude → Người dùng, Codex (review)
+- Done (Đã làm). Code ở commit `407baa8`; spec `docs/specs/T17-s4-closed-tuning2.md`; D020
+  PROPOSED; `docs/plan.md` cập nhật; `docs/specs/T13-scenarios.md` thêm một dòng về biến thể.
+  1. S4 biến thể "closed" (`VARIANTS["S4"] = (None, "closed")`, mặc định vẫn None):
+     - rng của ("S4", "closed") dùng đúng khóa của ("S4", None). Cùng seed thì cùng hành
+       lang, điểm xuất phát và slot (cả hình học cố định và ngẫu nhiên).
+     - Chỉ khác ở chỗ: mỗi phía tường lối vào được nối dài đến 30 m ngoài UAV xa nhất
+       (`GeneratorParams.closed_wall_extent`). Các trụ mới được nối vào **sau** danh sách
+       của S4, nên danh sách vật cản của S4 là phần đầu của danh sách S4-closed, giống từng bit.
+     - Đo từ UAV xa nhất chứ không từ nửa bề rộng: wedge với N chẵn lệch theo y (N = 10: slot
+       từ −5,66 đến +7,07 m). Nếu đo từ nửa bề rộng thì phía rộng chỉ còn ~29,8 m, và với
+       dy ≈ −1 m thì slot chỉ được che 28,8 m, trượt ngưỡng 29 m.
+     - S4 mặc định không đổi bit-for-bit (digest cố định và ngẫu nhiên lấy ở `ea3e55e`).
+       `pilot.py` không đổi; S4-closed chạy qua runner (`variant: closed`).
+  2. `uavapf.metrics.passage` và ba cột mới `s4_through`, `s4_around`, `s4_never` trong dòng
+     runner (số UAV; null cho kịch bản khác và cho dòng error). `RunMetrics` không đổi.
+     - Mặt phẳng tường lối vào đọc từ vật cản: x nhỏ nhất của trụ; khe hở là khoảng trống lớn
+       nhất giữa hai trục trụ kề nhau.
+     - Lần cắt **cuối cùng** quyết định, theo cả hai chiều; y nội suy tuyến tính. Trong khe hở
+       là "through", ngoài đầu tường là "around", không cắt lần nào là "never".
+     - Cắt trong vật liệu tường ("inside") không vào cột nào. Điều này cần một bước dài
+       hơn 0,3 m, vì va chạm dừng lượt chạy ngay.
+  3. `configs/tuning/search2.yaml` (tên `tuning2`): chép từ `search.yaml`, chỉ khác tên, mô tả,
+     ô và seed.
+     - Ô stage 1–2: S1-medium, S2, S4 ngẫu nhiên, S4-closed ngẫu nhiên, mỗi ô N = 5 và 10.
+       Kiểm định thêm S3-line N = 10.
+     - Seed: stage 1 116–119, stage 2 120–131, kiểm định 300–331.
+     - Stage 1 có đúng 192 config của vòng 1 (cùng tên, cùng hash).
+     - Ngân sách mỗi phương pháp: 2048 + 768 lượt; kiểm định 288 lượt mỗi config.
+     - `search.yaml` không đổi.
+  4. `configs/experiments/t17-trial.yaml`: apf-13 và b4-17 đúng như stage 1 của `search.yaml`
+     (test kiểm hash).
+  5. D020 PROPOSED, theo đúng thứ tự yêu cầu. Dùng số **D020** vì D019 đã dành cho T13h
+     (`docs/plan.md`).
+- Test cũ: không sửa test nào. `tests/test_t13_generate.py::test_reproducible_and_feasible`
+  duyệt `VARIANTS`, nên tự có thêm 3 ca S4-closed (một ca mỗi đội hình) và đều xanh.
+- Test mới: `tests/test_t17_s4_closed.py` (63 test). Kiểm tra đột biến: 12/12 bị bắt. Trong đó
+  có:
+  - closed dùng rng khác;
+  - đo tường từ nửa bề rộng;
+  - S4 mặc định nhận tường closed (cố định và ngẫu nhiên);
+  - lấy lần cắt đầu thay vì cuối;
+  - bỏ nội suy (lấy mẫu trước hoặc mẫu sau);
+  - khe hở hay đầu tường tính tới trục trụ thay vì bề mặt;
+  - "inside" tính là "never";
+  - runner không ghi cột, hoặc ghi cho mọi kịch bản.
+- Tests: 674/674 passed (`uv run --offline pytest -q -p no:cacheprovider --basetemp
+  .pytest_tmp/codex/t17-full`, `UV_PROJECT_ENVIRONMENT=.venv-codex`). 674 = 608 cũ + 63 mới +
+  3 ca S4-closed trong test T13. `ruff check .` sạch; `ruff format --check .`: 95 file đã định
+  dạng.
+- Độ che của tường closed:
+  - với slot và điểm xuất phát danh nghĩa: được đảm bảo, 30 m + r ± dy (|dy| < 1 m), tức
+    ≥ 29,5 m tới bề mặt đầu tường;
+  - với điểm xuất phát thật (có nhiễu σ = 0,2 m): nhỏ nhất 29,05 m trên seed 0–99, mọi đội
+    hình, N ∈ {5, 10, 20}. Mức này không được đảm bảo tuyệt đối; nhiễu > 0,5 m cùng lúc với
+    |dy| ≈ 1 m mới làm nó xuống dưới 29 m.
+- Thử 48 lượt (cây sạch ở `407baa8`, `--workers 16`, 43 s, 0 lỗi; kết quả ngoài repo):
+
+  | ô (seed 0–7) | config | s/c/t của Claude | arrived | qua/vòng/không | người dùng | khớp |
+  |---|---|---|---|---|---|---|
+  | S4-closed N5 | apf-13 | 6/0/2 | 38/40 | 38/0/2 | 5/0/3, 37/40 | **khác** |
+  | S4-closed N5 | b4-17 | 0/0/8 | 30/40 | 30/0/10 | 0/0/8, 30/40 | khớp |
+  | S4-closed N10 | apf-13 | 0/0/8 | 66/80 | 66/0/14 | 0/0/8, 67/80 | **khác** |
+  | S4-closed N10 | b4-17 | 0/0/8 | 61/80 | 61/0/19 | 0/0/8, 61/80 | khớp |
+  | S4 N5 | apf-13 | 6/0/2 | 38/40 | 38/0/2 | 6/0/2, 38/40, 38 qua 0 vòng | khớp |
+  | S4 N5 | b4-17 | 8/0/0 | 40/40 | 30/10/0 | 8/0/0, 40/40, 30 qua 10 vòng | khớp |
+
+  - Ở biến thể closed không UAV nào vòng qua đầu tường (0 ở cả 4 ô), giống người dùng.
+  - Chỗ khác chỉ ở apf-13 closed. Với cách dựng của Claude, mọi trường của các dòng apf-13
+    closed N5 giống hệt dòng S4 N5. Các trụ nối thêm cách mọi điểm xuất phát và slot ≥ 8 m,
+    xa hơn rho0 = 2,72 m của apf-13, nên apf-13 không cảm nhận chúng.
+  - Giả thuyết (chưa kiểm bằng lượt chạy, vì "No other run"): bản của người dùng dựng lại cả
+    tường lối vào với bước trụ mới, ví dụ `wall_extent = 30`. Kiểm hình học (không mô phỏng)
+    cho thấy cách đó dời các trụ trong vòng 3 m quanh khe hở tới 140 mm, đủ để đổi một seed
+    của apf. Cần người dùng cho biết cách dựng để xác nhận. Không tinh chỉnh gì.
+- Open issues:
+  - Số liệu kiểm định của vòng 1 không có trong repo, nên D020 chỉ ghi kết quả vòng 1 bằng lời
+    (đã xong, b4-17 so với apf-13, b4-17 vòng qua đầu tường). Người dùng nên bổ sung con số.
+  - Chỗ khác của apf-13 closed ở trên: cần chốt cách dựng tường closed **trước** khi chạy
+    stage 1 của tuning2. Đổi cách dựng thì phải viết lại stage 1.
+  - Tiêu chí (2) của D020, "McNemar p < 0.05": bảng Markdown của báo cáo chỉ hiện p đã chỉnh
+    Holm; CSV có cả `p_success` (thô) và `p_success_holm`. Một phép thử đặt trước thì hiểu là
+    p thô; người dùng xác nhận.
+  - Báo cáo chưa tổng hợp ba cột S4; hiện chúng chỉ có trong jsonl.
+  - Nhãn theo lần cắt cuối, không xét chiều: UAV cuối cùng quay lại qua khe về phía xuất phát
+    vẫn là "through" (đúng chữ của yêu cầu; nói nếu muốn khác).
+  - Codex vẫn cần review T13f–T17.
+- Next (người dùng): chốt câu hỏi cách dựng ở trên. Sau đó, từ cây **sạch** ở commit cuối của
+  T17 và cả ba giai đoạn cùng một commit:
+  ```
+  $env:UAVAPF_RESULTS = "D:\UAV-results"   # thư mục ngoài repo
+  # Giai đoạn 1: 3 × 64 config × 8 ô × 4 seed = 6144 lượt
+  uv run python scripts/make_tuning.py configs/tuning/search2.yaml --stage 1
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning2\stage1.yaml" --workers 16
+  # Giai đoạn 2: 3 × 8 × 8 ô × 12 seed = 2304 lượt
+  uv run python scripts/make_tuning.py configs/tuning/search2.yaml --stage 2
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning2\stage2.yaml" --workers 16
+  # Kiểm định: tốt nhất + mặc định mỗi phương pháp × 9 ô × 32 seed (288 lượt mỗi config)
+  uv run python scripts/make_tuning.py configs/tuning/search2.yaml --stage validation
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning2\validation.yaml" --workers 16
+  uv run python scripts/report_experiment.py "$env:UAVAPF_RESULTS\experiments\tuning2-validation.jsonl" --reference <b4 tốt nhất>
+  ```
+
 ## 2026-12-23 · T16a sửa runner, xếp hạng và báo cáo trước khi tinh chỉnh · Claude → Người dùng, Codex (review)
 - Done (Đã làm). Code ở commit `67f7c83`; spec cập nhật trong `docs/specs/T16-runner-tuning.md` (§2–§4 và §6 mới):
   1. Xếp hạng so sánh `round(score, 9)`, rồi median e_F thấp hơn, rồi thứ tự config
