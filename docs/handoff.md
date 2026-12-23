@@ -3,6 +3,110 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-23 · T13f attraction có trần, biên năng lượng tuyến tính, rào thoát đúng · Claude → Codex (review)
+- Lưu ý: Claude viết và tự review T13c–T13f; Codex nên review độc lập, nhất là T13f.
+- Bước 0, review T13c–T13e (AGENTS.md §7):
+  - blocking: không có.
+  - should fix: `scripts/diagnose_stuck.py` (bản T13d/T13e) dùng `line_barrier_*` = max ΔU
+    trên nửa đường, không phải rào thoát. **Đã sửa ở T13f bước 4** (rào minimax trên lưới).
+  - nit: `src/uavapf/control/tracking.py:18` import hàm riêng `_cross` từ `apf.py`.
+  - nit: `src/uavapf/control/apf.py:116` docstring `goal_factor` chỉ nói trường hợp n = 3 tại
+    g = 0; với n = 4 thì b(0) = n(n−2) hữu hạn (code đúng, chỉ thiếu tài liệu).
+  - nit: `scripts/diagnose_stuck.py:195` `slots_at(t_end)` khác "slot cuối" của spec khi lượt
+    dừng trước T; `docs/paper-notes.md:120` đoạn reset T13d vẫn mơ hồ ("built from").
+  - nit cũ còn nguyên (xem mục T13e): `src/uavapf/scenarios/run.py:121`, tên file pilot
+    static/relative, `tests/test_t13c_damping_frame.py:247` `importorskip("yaml")` thừa.
+  - Dấu/đơn vị: kiểm lại, đúng. Verdict: **approve**.
+  - Đã chạy 393/393 test, ruff check, ruff format --check: sạch. Đã commit riêng
+    `799f5c4` "T13c-T13e Fix tracking damping, add safety bound and goal cap" và push
+    (`7562281..799f5c4 main -> main`, remote đã kiểm đúng `tvtuan632004/uav-swarm-apf`, nhánh main).
+- Done (Đã làm): spec `docs/specs/T13f-capped-attraction.md`; `APFConfig.attraction_cap = F`
+  (m/s², mặc định inf): U_a = k_a l²(√(1 + |x|²/l²) − 1), l = F/k_a, lực −k_a x/q, khối
+  attraction của D là Hessian đúng (k_a/q)(I − xxᵀ/(l²q²)); F = inf chạy đúng nhánh code cũ
+  (bit-for-bit). `diagnose_stuck.py`: rào thoát minimax thật (lưới ngang 4 cm, ±5 m, agent khác
+  cố định, Dijkstra nút cổ chai tới ô đầu tiên có U < U0; lưới được đối chiếu với `potential()`
+  tại 8 điểm, sai lệch tương đối ≤ 1e-7, không thì dừng). `pilot.py`: `--attraction-cap`,
+  `--seed-start`, `--dt`, cột `attraction_cap`, `dt`. Biên PROPOSED và ghi chú "safety-first"
+  trong `docs/paper-notes.md`; D015 PROPOSED; ghi chú thay thế trong spec T13d. Không đổi mặc
+  định, gain, reset, test cũ, `paper/main.tex`.
+- Toán (bước 2): bất đẳng thức W(t) ≤ W(0) + N((K_d + K_r k_a)v̄ + ā)²/(4K_d)·t + N F L(t)
+  **đúng** (F hữu hạn, obstacle_damping = gyro_frame = "absolute", không bão hòa); mọi bước và
+  dấu đã kiểm, dùng 0 ⪯ ∇²U_a ⪯ k_a I và dU_a/dt = ∇U_a·(v − ċ), |∇U_a| < F. Có cách chặn chặt
+  hơn (1,317 thay 1,402 m²/s³ mỗi agent, gain mặc định) ghi trong paper-notes, không dùng. Tính compact: U_a
+  giờ chỉ tăng tuyến tính, U_a ≥ F(|x| − l), nên |x_i| ≤ l + W̄/F, tập mức vẫn bị chặn; kết luận
+  giữ nguyên. Lề S1 (F = 2): N = 5 W̄ ≈ 429 m²/s², cặp ≥ 0,566 m, vật cản ≥ 0,121–0,249 m
+  (R = ∞) / 0,095–0,111 m (R = 1,5); N = 10 W̄ ≈ 1,02e3, cặp ≥ 0,551 m, vật cản ≥ 0,098–0,182 m
+  / 0,074–0,084 m. (T13e không trần: 2,48e3 / 6,67e3.)
+- Tests (Kiểm thử): 413/413 đạt, 0 skip (`uv run --offline pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t13f-full`, với `.venv-codex`); `ruff check .`, `ruff format
+  --check .` sạch (73 file). 20 test mới: gradient/Hessian vs sai phân trung tâm, |lực| < F,
+  trị riêng Hessian trong [0, k_a], cực tiểu duy nhất tại slot, gần slot = k_a x, F lớn → bậc
+  hai. Biên tốc độ (bước 3, 3000 trạng thái, tới 21 m sau slot, vận tốc xấu nhất chính xác):
+  không vượt ở trạng thái nào, đạt 78–85 % biên (R = ∞ và 1,5). Gài lỗi thử: damping attraction
+  = k_a v → 3 test fail; lực không trần → 12 test fail.
+- Chẩn đoán (bước 4; S1, n = 5 và 10, seed 0–2, mặc định; dữ liệu
+  `C:\Setup\UAV-T13f-20261223\diagnose_stuck\`): 22 agent kẹt, rào thoát **0,340–44,778
+  m²/s², trung vị 4,191**, đúng như dự kiến (0,34–44,8, trung vị 4,2). Điểm thấp hơn đầu tiên
+  cách 0,63–4,24 m (trung vị 1,22 m); cả 22 đều tìm thấy trong ±5 m. kick_energy = 0,125 m²/s²
+  nhỏ hơn rào ở 22/22 agent (2,7–358 lần, trung vị ~34 lần), nên reset không thể đẩy agent qua
+  rào. Các câu rút lại ở mục T13e giờ đã có số đúng.
+- Pilot (bước 5; APF; dữ liệu `C:\Setup\UAV-T13f-20261223\pilot\`). (b) goal_cap = 3 + gyro
+  absolute, không trần; (c) goal_cap = 1,5 + gyro absolute + attraction_cap = 2.
+  Thành công/va chạm/hết giờ:
+  | ô | (b) | (c) |
+  |---|---|---|
+  | S1 a_max=3 N=5 seed 16–31 | 9/2/5 | 11/0/5 |
+  | S1 a_max=3 N=10 seed 16–31 | 7/3/6 | 11/1/4 |
+  | S1 a_max=5 N=5 seed 16–31 | 9/1/6 | 11/0/5 |
+  | S1 a_max=5 N=10 seed 16–31 | 7/2/7 | 11/0/5 |
+  | S2 N=5 / N=10 (seed 0–2, a_max=5) | 2/0/1 · 3/0/0 | 2/0/1 · 3/0/0 |
+  | S3-line N=5 / N=10 | 3/0/0 · 3/0/0 | 3/0/0 · 3/0/0 |
+  | S3-u N=5 / N=10 | 0/0/3 · 0/0/3 | 0/0/3 · 0/0/3 |
+  | S4 N=5 / N=10 | 3/0/0 · 0/0/3 | 3/0/0 · 0/0/3 |
+  | Tổng S1 a_max=3 (32) | 16/5/11 | **22/1/9** |
+  | Tổng S1 a_max=5 (32) | 16/3/13 | **22/0/10** |
+  | Tổng S2–S4 (24) | 14/0/10 | 14/0/10 (giống từng lượt) |
+  Va chạm (b), S1 (hở = khoảng hở vật cản, cặp = khoảng cách cặp nhỏ nhất, bh = tỉ lệ bão hòa):
+  a_max=3 N=5 seed 21 (hở +0,561, **cặp 0,4889**, bh 0,055); a_max=5 N=5 seed 24 (hở −0,0182,
+  cặp 1,471, bh 0,018); a_max=3 N=5 seed 31 (hở −0,0014, cặp 1,389, bh 0,084); a_max=5 N=10
+  seed 16 (hở −0,0071, cặp 0,933, bh 0,024); a_max=3 N=10 seed 21 (hở −0,0037, cặp 1,124, bh
+  0,018); a_max=5 N=10 seed 23 (hở −0,0120, cặp 1,092, bh 0,012); a_max=3 N=10 seed 29 (hở
+  +0,231, **cặp 0,4991**, bh 0,059); a_max=3 N=10 seed 31 (hở −0,0114, cặp 0,836, bh 0,073).
+  Va chạm (c): a_max=3 N=10 seed 25 (hở −0,0013, cặp 0,764, bh 0,055).
+  (b) → (c) ở S1: 10 hết giờ → thành công, 4 va chạm → thành công, 4 va chạm → hết giờ,
+  1 thành công → hết giờ, 1 thành công → va chạm.
+- Bước 6 (năm ca va chạm của T13e):
+  | ca | a_max = ∞, dt = 0,01 | a_max = 5, dt = 0,0025 |
+  |---|---|---|
+  | (a) N=5 seed 13 | hết giờ (hở 0,909, cặp 0,818) | va chạm (hở −0,0059) |
+  | (a) N=10 seed 12 | hết giờ (hở 1,009, cặp 0,907) | va chạm (cặp 0,4984) |
+  | (a) N=10 seed 13 | hết giờ (hở 1,004, cặp 0,820) | va chạm (cặp 0,4989) |
+  | (b) N=5 seed 15 | hết giờ (hở 0,643, cặp 1,029) | va chạm (cặp 0,4953) |
+  | (b) N=10 seed 0 | hết giờ (hở 0,629, cặp 1,425) | va chạm (hở −0,0018) |
+  Kết luận: **nguyên nhân là bão hòa**, không phải bước tích phân. Bỏ a_max thì cả 5 ca hết va
+  chạm, nhưng cả 5 vẫn hết giờ. dt nhỏ hơn chỉ làm độ xâm phạm nông hơn (vd −0,0374 → −0,0059 m)
+  mà không cứu được ca nào. Lưu ý: a_max = ∞ đổi cả quỹ đạo, nên đây là "bão hòa là điều kiện
+  cần" chứ không chỉ ra bước bão hòa nào gây ra.
+- Bước 7: đã ghi vào paper-notes rằng phân bổ "safety-first" làm tăng va chạm từ 8 lên 18/32
+  ở a_max = 3. Đây là **số người dùng báo**, Claude không tái lập, không có code trong repo.
+- Hồi quy và điểm xấu (báo đủ):
+  - (c) so với (b): S1 a_max=3 N=10 seed 25 **thành công → va chạm**; S1 a_max=3 N=5 seed 24
+    thành công → hết giờ.
+  - (c) đến chậm hơn. Thời gian hoàn thành trung bình trên các lượt thành công ở cả hai:
+    S1 28,2 → 30,2 s (30 lượt), S2 33,7 → 37,3 s, S3-line 27,9 → 33,5 s, S4 N=5 28,2 → 39,8 s.
+  - (b) trên seed 16–31 tệ hơn nhiều so với seed 0–15 ở T13e (a_max=5: 16/3/13 so với 27/2/3),
+    nên kết quả T13e của (b) là lạc quan do seed. a_max = 3 làm (b) tệ thêm (5 va chạm).
+  - S3-u (cả hai N) và S4 N=10 vẫn hết giờ ở cả (b) lẫn (c); trần attraction không giúp.
+  - Lượt (b) thành công ở S1 có khoảng hở nhỏ nhất chỉ 0,013 m; ở (c) là 0,087 m.
+  - Biên năng lượng chỉ áp dụng khi không bão hòa, mà mọi va chạm đều cần bão hòa (bước 6).
+- Commit: bước 0 là `799f5c4` (đã push). T13f là commit chứa mục này: "T13f Add capped
+  attraction and linear energy bound".
+- Open issues: code khác `paper/main.tex` ở D012–D015 (đều PROPOSED, mặc định chưa đổi). Chưa
+  có luật nào an toàn khi bão hòa. B2–B5 chưa có.
+- Next: Codex review độc lập T13f (bắt đầu từ dấu/đơn vị của lực và khối Hessian attraction).
+  Người dùng quyết mặc định cho D013–D015. Chỉ chạy lớn hơn sau khi quyết, và cần xử lý bão hòa
+  (ví dụ giới hạn tốc độ tiếp cận) trước khi viết lại định lý an toàn trong paper.
+
 ## 2026-12-23 · T13e goal_cap, gyro khung tuyệt đối, biên năng lượng dùng được · Claude → Codex (review)
 - Lưu ý: Claude viết T13c, T13d, T13e và tự review ở đây; Codex nên review độc lập cả ba.
 - Review T13c + T13d (AGENTS.md §7):

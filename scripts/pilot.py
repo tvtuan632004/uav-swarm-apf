@@ -8,10 +8,12 @@ pilot_relative.csv). Each row has outcome = success | collision | timeout (T13c)
 --obstacle-damping relative restores the pre-T13c law (ablation, D012). --goal-cap and
 --gyro-frame select the T13e options (D013, D014); --scenarios, --methods and --a-max
 restrict the grid; --tag is appended to the CSV name so runs do not overwrite each other.
+--attraction-cap (T13f, D015), --seed-start and --dt (step-size override) refine it further.
 
 Run: uv run python scripts/pilot.py [--seeds 3] [--n 5 10] [--workers 2] [--static]
         [--obstacle-damping absolute|relative] [--goal-cap inf] [--gyro-frame relative]
         [--scenarios S1-medium S2 ...] [--methods apf b1] [--a-max 5 inf] [--tag NAME]
+        [--attraction-cap inf] [--seed-start 0] [--dt 0.01]
 """
 
 from __future__ import annotations
@@ -47,14 +49,15 @@ EPS_P = 0.3  # m, Table 4
 
 
 def one_run(job: tuple) -> dict:
-    sid, variant, method, n, seed, a_max, static, damping, goal_cap, gyro = job
+    sid, variant, method, n, seed, a_max, static, damping, goal_cap, gyro, att_cap, dt = job
     params = dataclasses.replace(GeneratorParams(), a_max=a_max)
     if static:
         params = dataclasses.replace(params, ref_speed=None)
     scn = make_scenario(sid, n, seed, variant=variant, formation="wedge", params=params)
     geo = scn.obstacle_set()
     d_min = scn.controller.d_min
-    cfg = dataclasses.replace(scn.controller, goal_cap=goal_cap)
+    cfg = dataclasses.replace(scn.controller, goal_cap=goal_cap, attraction_cap=att_cap)
+    sim = scn.sim if dt is None else dataclasses.replace(scn.sim, dt=dt)
     if method == "apf" and scn.reference is not None:
         ctrl = TrackingController(
             scn.slots,
@@ -80,7 +83,7 @@ def one_run(job: tuple) -> dict:
         return done and np.linalg.norm(v, axis=1).max() < 0.05
 
     t0 = time.perf_counter()
-    traj = simulate(ctrl, scn.p0, scn.v0, scn.sim, stop=stop, reset=reset)
+    traj = simulate(ctrl, scn.p0, scn.v0, sim, stop=stop, reset=reset)
     wall = time.perf_counter() - t0
     slots_t = ctrl.slots_at(traj.t)  # (K, N, 3) moving, (N, 3) static
     m = evaluate_run(
@@ -95,6 +98,8 @@ def one_run(job: tuple) -> dict:
         "outcome": run_outcome(m),  # T13c: success | collision | timeout
         "goal_cap": goal_cap if method == "apf" else "",
         "gyro_frame": gyro if method == "apf" and scn.reference is not None else "",
+        "attraction_cap": att_cap if method == "apf" else "",
+        "dt": sim.dt,
         **m.as_dict(),
         "max_speed": float(np.linalg.norm(traj.v, axis=-1).max()),
         "wall_s": wall,
@@ -125,6 +130,9 @@ def main() -> None:
     ap.add_argument("--methods", nargs="+", choices=("apf", "b1"), default=["apf", "b1"])
     ap.add_argument("--a-max", nargs="+", default=["5", "inf"], help="m/s², or inf")
     ap.add_argument("--tag", default="", help="suffix of the CSV file name")
+    ap.add_argument("--attraction-cap", type=float, default=math.inf, help="F in m/s² (T13f, D015)")
+    ap.add_argument("--seed-start", type=int, default=0, help="first seed (then --seeds seeds)")
+    ap.add_argument("--dt", type=float, default=None, help="override the step size in s")
     args = ap.parse_args()
     a_maxes = [None if a == "inf" else float(a) for a in args.a_max]
     cases = [c for c, name in zip(CASES, CASE_NAMES, strict=True) if name in args.scenarios]
@@ -141,11 +149,13 @@ def main() -> None:
             args.obstacle_damping,
             args.goal_cap,
             args.gyro_frame,
+            args.attraction_cap,
+            args.dt,
         )
         for sid, var in cases
         for method in args.methods
         for n in args.n
-        for seed in range(args.seeds)
+        for seed in range(args.seed_start, args.seed_start + args.seeds)
         for a_max in a_maxes
     ]
     name = "pilot_static.csv" if args.static else "pilot.csv"
@@ -155,6 +165,10 @@ def main() -> None:
         name = name.replace(".csv", f"_cap{args.goal_cap:g}.csv")
     if args.gyro_frame != "relative":
         name = name.replace(".csv", f"_gyro{args.gyro_frame}.csv")
+    if math.isfinite(args.attraction_cap):
+        name = name.replace(".csv", f"_acap{args.attraction_cap:g}.csv")
+    if args.dt is not None:
+        name = name.replace(".csv", f"_dt{args.dt:g}.csv")
     if args.tag:
         name = name.replace(".csv", f"_{args.tag}.csv")
     out = ensure_dir(results_root() / "pilot") / name

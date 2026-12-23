@@ -2,6 +2,14 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-23 · D015 (PROPOSED) · Capped attraction
+`APFConfig.attraction_cap = F`: U_a = k_a l²(√(1 + ‖x‖²/l²) − 1), l = F/k_a, so the attraction
+force stays below F and its damping block is the exact Hessian (0 ≺ H_a ⪯ k_a I). With the
+absolute-frame gyro and obstacle damping the unsaturated energy grows at most linearly,
+W(t) ≤ W(0) + A_F t + N F L(t) (paper-notes, T13f). Pilot S1 seeds 16–31 (F = 2, R = 1.5):
+collisions 5 → 1 (a_max 3) and 3 → 0 (a_max 5) vs R = 3 without cap, but slower arrival.
+Default F = ∞ (unchanged) until decided.
+
 ## 2026-12-23 · D014 (PROPOSED) · Gyroscopic force on the absolute velocity under tracking
 Option `TrackingController(..., gyro_frame="absolute")`: ω_i × v_i instead of ω_i × e_i (ω_i
 unchanged). It does no work on v, which removes the W-linear term of the T13d bound and gives

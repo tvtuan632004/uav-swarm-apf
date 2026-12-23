@@ -47,3 +47,7 @@ Quantities at the final sample, U = full potential with final slots (m²/s²):
 
 Points of the line inside an obstacle use the T11b clamp (very large U); this is reported
 as-is.
+
+**Superseded (T13f):** the `line_*` columns overstated the escape barrier (they took the max
+over a whole half-line). They are replaced by the minimax escape barrier of
+`docs/specs/T13f-capped-attraction.md` §3.

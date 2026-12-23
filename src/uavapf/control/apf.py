@@ -45,6 +45,9 @@ class APFConfig:
     and pair gaps below it are evaluated as if they were equal to it.
     ``goal_cap`` (m) is R of the bounded goal factor h(g) = g^n / (1 + (g/R)^n) that
     replaces g^n in the T1 repulsion (T13e, D013); the default ``inf`` gives g^n exactly.
+    ``attraction_cap`` (m/s²) is F of the capped attraction U_a = ka l² (sqrt(1 + |x|²/l²) - 1),
+    l = F/ka, x = p - p* (T13f, D015): |force| < F and the attraction block of the damping
+    is the exact Hessian of U_a; the default ``inf`` gives ka |x|²/2 exactly.
     """
 
     ka: float = 1.0
@@ -64,6 +67,7 @@ class APFConfig:
     rho1: float = 0.5
     contact_eps: float = 1e-3
     goal_cap: float = math.inf
+    attraction_cap: float = math.inf
 
     def __post_init__(self) -> None:
         for name in ("ka", "eta", "rho0", "de", "alpha", "kb", "d_min", "d_s", "kd", "mu"):
@@ -89,6 +93,8 @@ class APFConfig:
             raise ValueError("need 0 < contact_eps < min(rho1, d_s - d_min)")
         if not (self.goal_cap > 0):  # also rejects NaN; inf allowed
             raise ValueError("goal_cap must be > 0 (inf for the uncapped g^n)")
+        if not (self.attraction_cap > 0):  # also rejects NaN; inf allowed
+            raise ValueError("attraction_cap must be > 0 (inf for the quadratic attraction)")
 
 
 def goal_factor(g: FloatArray, n: int, cap: float) -> tuple[FloatArray, FloatArray, FloatArray]:
@@ -291,10 +297,20 @@ class APFController:
         g2 = np.einsum("ij,ij->i", delta, delta)
         g = np.sqrt(g2)
         track2 = g2 if slots is None else np.einsum("ij,ij->i", track, track)
-        # eq. (4), main.tex
-        potential = 0.5 * c.ka * float(track2.sum())
-        force = -c.ka * track
-        damping = c.ka * v  # eq. (12), main.tex (new array)
+        if math.isinf(c.attraction_cap):
+            # eq. (4), main.tex
+            potential = 0.5 * c.ka * float(track2.sum())
+            force = -c.ka * track
+            damping = c.ka * v  # eq. (12), main.tex (new array)
+        else:
+            # T13f / D015: U_a = ka l² (q - 1) = ka |x|² / (q + 1), q = sqrt(1 + |x|²/l²),
+            # force -ka x / q (|force| < F = ka l), Hessian (ka/q)(I - x x^T / (l² q²)).
+            ell = c.attraction_cap / c.ka
+            q = np.sqrt(1.0 + track2 / ell**2)
+            potential = c.ka * float(np.sum(track2 / (q + 1.0)))
+            force = -(c.ka / q)[:, None] * track
+            xv = np.einsum("ij,ij->i", track, v)
+            damping = (c.ka / q)[:, None] * (v - (xv / (ell * q) ** 2)[:, None] * track)
         omega = np.zeros_like(p)
 
         if len(self.obstacles):

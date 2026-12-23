@@ -200,6 +200,69 @@ At v_i = (Kċ + c̈ − ω_i × ċ)/(2K) the excess over the Step-2 bound before
 (R = 3) states at that velocity, at most by 6.25 and 56.5 m²/s³; at random velocities only
 0/3000 and 5/3000. "absolute" never exceeds it.
 
+## PROPOSED bound with capped attraction (T13f; not in main.tex)
+
+Law: obstacle_damping = gyro_frame = "absolute", goal factor h (any R ∈ (0, ∞]), attraction
+cap F < ∞ (D015): U_a(x) = k_a l²(q − 1) = k_a‖x‖²/(q + 1), q = √(1 + ‖x‖²/l²), l = F/k_a,
+∇U_a = k_a x/q (‖∇U_a‖ < F), H_a := ∇²U_a = (k_a/q)(I − x xᵀ/(l²q²)) with eigenvalues
+k_a/q³ (along x) and k_a/q (across), so 0 ≺ H_a ⪯ k_a I. The attraction block of D is H_a
+(already PSD):
+u_i = c̈ − ∇U_a(x_i) − ∇_{p_i}(U_r + U_pair) − K_d e_i − K_r(H_a(x_i)e_i + Σ_k[Q_ik]_+v_i
+      + [D_pair e]_i) + ω_i × v_i.
+Assumptions: A1–A6 of the T13d proposition (no saturation, exact law without the clamp,
+admissible final slots, finite T, static obstacles, p(0) ∈ Free), F < ∞, v̄ ≥ ‖ċ‖, ā ≥ ‖c̈‖.
+W = ½‖v‖² + Σ_i U_a(x_i) + U_r + U_pair.
+
+**Step 1 (identity).** d/dt U_a(x_i) = ∇U_a(x_i)·(v_i − ċ). Inserting u_i, the force terms
+cancel against ∇U_a·v_i and ∇(U_r + U_pair)·v_i, the gyro does no work (ω_i × v_i), and
+D_pair e = D_pair v:
+dW/dt = Σ v_i·c̈ − K_d Σ v_i·e_i − K_r Σ v_iᵀH_a(x_i)e_i − K_r vᵀ[Q]_+v − K_r vᵀD_pair v
+        − Σ ∇U_a(x_i)·ċ.   ✓
+**Step 2.** −K_r v_iᵀH_a e_i = −K_r v_iᵀH_a v_i + K_r v_iᵀH_a ċ ≤ K_r k_a‖v_i‖‖ċ‖ (drop the
+first term, ⪰ 0; ‖H_a‖ ≤ k_a). Drop the two other damping terms (≤ 0). Per agent, with
+−K_d v_i·e_i = −K_d‖v_i‖² + K_d v_i·ċ:
+v_i·c̈ − K_d‖v_i‖² + K_d v_i·ċ + K_r k_a‖v_i‖‖ċ‖ ≤ −K_d s² + ((K_d + K_r k_a)v̄ + ā)s,
+s = ‖v_i‖, whose maximum over s is ((K_d + K_r k_a)v̄ + ā)²/(4K_d).   ✓
+(A slightly tighter alternative completes the square in the H_a-norm:
+−K_r vᵀH_a v + K_r vᵀH_a ċ ≤ K_r ċᵀH_a ċ/4 ≤ K_r k_a v̄²/4, giving (K_d v̄ + ā)²/(4K_d) +
+K_r k_a v̄²/4 per agent: 1.317 instead of 1.402 m²/s³ with default gains.)
+**Step 3.** −Σ ∇U_a(x_i)·ċ ≤ Σ‖∇U_a(x_i)‖‖ċ‖ < N F‖ċ‖. Hence
+dW/dt ≤ A_F + N F‖ċ(t)‖,  A_F = N((K_d + K_r k_a)v̄ + ā)²/(4K_d),
+W(t) ≤ W(0) + A_F t + N F L(t)   (plain integration; no comparison lemma needed).   ✓
+(as in the T13f prompt). The test (`tests/test_t13f_capped_attraction.py`, 3000 states,
+clearance 0.05–1.95 m, up to ~20 m behind) reaches 78–85 % of the rate bound at the
+worst-case velocities and never exceeds it.
+
+**Compactness re-check (U_a grows only linearly).** U_a(x) = k_a l²(q − 1) ≥ k_a l²(‖x‖/l − 1)
+= F(‖x‖ − l), so W ≤ W̄ gives ‖x_i‖ ≤ l + W̄/F: still bounded (linear in W̄ instead of √W̄).
+Lemma `lem:potential` with U_a: (i) U_a is smooth; (ii) is replaced by U ≥ U_a ≥ 0 with
+equality only at x = 0 and U_a ≥ F(‖x‖ − l), which still makes every sublevel set bounded;
+(iii) ∇²U_a(0) = k_a I; (iv) unchanged. So {W ≤ W̄} restricted to [0, T] is compact in the
+open domain, the solution exists on [0, T] with no collision, and for t ≥ T (ċ = c̈ = 0,
+static law with H_a in D) Theorem `thm:safety` holds with c = W(T) ≤ W̄ (its proof only
+uses compact sublevel sets and D ⪰ 0).
+
+**Margins for S1-medium** (default gains, F = 2 m/s², v̄ = 1.5, ā = 0.5; W(0) from the
+generated scenarios, seeds 0–2 and 16–31): N = 5: T = 28.5 s, L = 22.8 m, A_F = 7.01,
+W̄ ≈ 429 m²/s², r_ij ≥ 0.566 m, ρ ≥ 0.121–0.249 m (R = ∞) and 0.095–0.111 m (R = 1.5);
+N = 10: T = 33.8 s, L = 27.1 m, A_F = 14.0, W̄ ≈ 1.02e3, r_ij ≥ 0.551 m, ρ ≥ 0.098–0.182 m
+(R = ∞) and 0.074–0.084 m (R = 1.5). The T13e bound without the cap gave W̄ ≈ 2.48e3 / 6.67e3.
+
+**Limits.** Unsaturated only (the pilots use a_max = 3 and 5). With gyro_frame = "relative"
+the term −Σ v_i·(ω_i × ċ) with ‖ω_i‖ ≤ k_g K_obs(‖x_i‖ + μ) and ‖x_i‖ ≤ l + W/F is again of
+size ~W, so the bound becomes exponential. Resets add at most Δε_v + Δ²/2 each to W.
+Pilot evidence (T13f step 6): the five T13e collisions (S1, configs (a) and (b)) all
+become timeouts with no collision at a_max = ∞, and all still collide at a_max = 5 with
+dt = 0.0025 s. They come from saturation, not from the RK4 step, so this bound does not
+cover the runs where the controller actually fails.
+
+## Tried and rejected: safety-first allocation of the a_max budget (not implemented)
+
+Idea: when ‖u_i‖ > a_max, scale only the nominal part (feed-forward, attraction, K_d term)
+so that the repulsive part keeps the a_max budget. Reported to Claude by the user for this
+task (not reproduced by Claude, code kept in a scratch copy, not in the repo): it raised
+collisions from 8 to 18 of 32 runs at a_max = 3 m/s². Not implemented.
+
 ## Limitation sentence to keep honest
 The safety theorem holds in continuous time; the RK4 simulation at dt = 0.01 s does not
 resolve the barrier when two groups close at ~20 m/s (S5 two groups, static slots).

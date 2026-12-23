@@ -1,4 +1,4 @@
-"""Diagnose agents that end away from their final slot (spec: docs/specs/T13d-tracking-safety.md).
+"""Diagnose agents that end away from their final slot (specs: T13d-tracking-safety.md, T13f).
 
 Runs each case like scripts/pilot.py (APF, moving centre, StallReset, same stop rule) and
 writes one CSV row per agent whose final distance to its FINAL slot exceeds 0.3 m, to
@@ -13,12 +13,14 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import heapq
 import math
 from pathlib import Path
 
 import numpy as np
 
 from uavapf.control import StallReset, TrackingController
+from uavapf.control.apf import goal_factor
 from uavapf.metrics import collision_mask
 from uavapf.paths import ensure_dir, results_root
 from uavapf.scenarios import GeneratorParams, make_scenario
@@ -26,7 +28,8 @@ from uavapf.sim import simulate
 
 EPS_P = 0.3  # m, Table 4
 WINDOW = 1.9  # s, displacement window after a reset
-LINE = np.round(np.arange(-3.0, 3.0 + 1e-9, 0.05), 10)  # m
+GRID_STEP = 0.04  # m, escape-barrier grid (T13f)
+GRID_CELLS = 125  # cells per side of the centre: ±5 m
 H_HESS = 1e-5  # m
 
 
@@ -67,26 +70,98 @@ def hessian_i(ctrl, p: np.ndarray, slots: np.ndarray, i: int) -> np.ndarray:
     return 0.5 * (hess + hess.T)
 
 
-def line_profile(ctrl, p: np.ndarray, slots: np.ndarray, i: int, normal: np.ndarray) -> dict:
-    """U(p_i + s d) − U(p_i) along d = unit(e_z × n), s in [−3, 3] m."""
-    d = np.cross([0.0, 0.0, 1.0], normal)
-    if np.linalg.norm(d) < 1e-9:
-        d = np.array([1.0, 0.0, 0.0])
-    d /= np.linalg.norm(d)
-    u0 = potential(ctrl, p, slots)
-    du = np.empty(LINE.size)
-    for k, s in enumerate(LINE):
+def agent_potential(base, p: np.ndarray, slots: np.ndarray, i: int, pts: np.ndarray) -> np.ndarray:
+    """Terms of U (m²/s²) that involve agent i, with agent i at each row of ``pts`` (M, 3).
+
+    Mirrors APFController.components (attraction to ``slots``, T1 with the final slots and
+    goal_cap, Morse + barrier pairs with the T11b clamp); checked against it at run time.
+    """
+    c = base.config
+    x2 = np.einsum("ij,ij->i", pts - slots[i], pts - slots[i])
+    if math.isinf(c.attraction_cap):
+        u = 0.5 * c.ka * x2
+    else:
+        ell = c.attraction_cap / c.ka
+        u = c.ka * x2 / (np.sqrt(1.0 + x2 / ell**2) + 1.0)
+    if len(base.obstacles):
+        g = np.linalg.norm(pts - base.slots[i], axis=1)
+        h = g**c.n if math.isinf(c.goal_cap) else goal_factor(g, c.n, c.goal_cap)[0]
+        rho = np.maximum(base.geometry.clearance(pts), c.contact_eps)
+        z = np.where(rho <= c.rho0, 1.0 / rho - 1.0 / c.rho0, 0.0)
+        u = u + (c.eta / c.m * z**c.m).sum(axis=1) * h
+    index = {(int(a), int(b)): k for k, (a, b) in enumerate(zip(base.ii, base.jj, strict=True))}
+    for j in range(len(p)):
+        if j == i:
+            continue
+        k = index[(min(i, j), max(i, j))]
+        r = np.maximum(np.linalg.norm(pts - p[j], axis=1), c.d_min + c.contact_eps)
+        e = np.exp(-c.alpha * (r - base.desired_r[k]))
+        u = u + base.edge_mask[k] * c.de * (1.0 - e) ** 2
+        gap = np.where(r <= c.d_s, 1.0 / (r - c.d_min) - 1.0 / (c.d_s - c.d_min), 0.0)
+        u = u + c.kb / c.m * gap**c.m
+    return u
+
+
+def escape_barrier(ctrl, p: np.ndarray, slots: np.ndarray, i: int) -> dict:
+    """Minimax (bottleneck) path on a horizontal grid from p_i to the first point of lower U.
+
+    Grid: GRID_STEP spacing within ±GRID_CELLS·GRID_STEP (5 m) in x and y at the height of
+    p_i, other agents fixed, 8-connected. The escape barrier is max(U along the best path) − U(p_i).
+    """
+    base = getattr(ctrl, "base", ctrl)
+    offs = np.arange(-GRID_CELLS, GRID_CELLS + 1) * GRID_STEP
+    gx, gy = np.meshgrid(offs, offs, indexing="ij")
+    pts = np.repeat(p[i][None], gx.size, axis=0)
+    pts[:, 0] += gx.ravel()
+    pts[:, 1] += gy.ravel()
+    u = agent_potential(base, p, slots, i, pts)
+    side = offs.size
+    centre = GRID_CELLS * side + GRID_CELLS
+    u0 = u[centre]
+    # check the vectorised terms against the controller at a few grid points
+    rng = np.random.default_rng(0)
+    ref = potential(ctrl, p, slots)
+    for k in rng.choice(u.size, 8, replace=False):
         q = p.copy()
-        q[i] = p[i] + s * d
-        du[k] = potential(ctrl, q, slots) - u0
-    k_min = int(np.argmin(du))
+        q[i] = pts[k]
+        want = potential(ctrl, q, slots) - ref
+        if not math.isclose(u[k] - u0, want, rel_tol=1e-7, abs_tol=1e-7 * (1.0 + abs(ref))):
+            raise RuntimeError(f"grid potential mismatch: {u[k] - u0} vs {want}")
+    best = np.full(u.size, np.inf)
+    best[centre] = u0
+    heap = [(u0, centre)]
+    found = -1
+    while heap:
+        level, k = heapq.heappop(heap)
+        if level > best[k]:
+            continue
+        if u[k] < u0:
+            found = k
+            break
+        a, b = divmod(k, side)
+        for da in (-1, 0, 1):
+            for db in (-1, 0, 1):
+                na, nb = a + da, b + db
+                if (da or db) and 0 <= na < side and 0 <= nb < side:
+                    m = na * side + nb
+                    lvl = max(level, u[m])
+                    if lvl < best[m]:
+                        best[m] = lvl
+                        heapq.heappush(heap, (lvl, m))
+    if found < 0:
+        return {
+            "escape_barrier": math.inf,
+            "escape_dist": math.nan,
+            "escape_dx": math.nan,
+            "escape_dy": math.nan,
+            "grid_dU_min": float(u.min() - u0),
+        }
     return {
-        "line_dU_min": float(du[k_min]),
-        "line_s_min": float(LINE[k_min]),
-        "line_barrier_minus": float(du[LINE <= 0].max()),
-        "line_barrier_plus": float(du[LINE >= 0].max()),
-        "line_dU_m3": float(du[0]),
-        "line_dU_p3": float(du[-1]),
+        "escape_barrier": float(best[found] - u0),
+        "escape_dist": float(np.hypot(gx.ravel()[found], gy.ravel()[found])),
+        "escape_dx": float(gx.ravel()[found]),
+        "escape_dy": float(gy.ravel()[found]),
+        "grid_dU_min": float(u.min() - u0),
     }
 
 
@@ -119,7 +194,7 @@ def diagnose(sid, variant, n, seed, a_max, damping) -> list[dict]:
     p, v, t_end = traj.p[-1], traj.v[-1], float(traj.t[-1])
     slots = ctrl.slots_at(t_end)  # final slots once t_end >= T
     dist = np.linalg.norm(p - scn.slots, axis=1)
-    rho, normals = geo.distance(p)
+    rho = geo.clearance(p)
     collided = bool(collision_mask(traj.p, geo, d_min).any())
     kick = 0.5 * inner.config.delta**2
     rows = []
@@ -130,8 +205,6 @@ def diagnose(sid, variant, n, seed, a_max, damping) -> list[dict]:
             k0 = int(np.searchsorted(traj.t, tr - 1e-12))
             sel = (traj.t >= traj.t[k0]) & (traj.t <= traj.t[k0] + WINDOW)
             disp.append(float(np.linalg.norm(traj.p[sel, i] - traj.p[k0, i], axis=1).max()))
-        k_near = int(np.argmin(rho[i])) if rho.shape[1] else None
-        normal = normals[i, k_near] if k_near is not None else np.array([1.0, 0.0, 0.0])
         eig = np.linalg.eigvalsh(hessian_i(ctrl, p, slots, i))
         rows.append(
             {
@@ -156,7 +229,7 @@ def diagnose(sid, variant, n, seed, a_max, damping) -> list[dict]:
                 "reset_times": ";".join(f"{tr:.2f}" for tr in times),
                 "disp_after_reset": ";".join(f"{x:.3f}" for x in disp),
                 "kick_energy": kick,
-                **line_profile(ctrl, p, slots, int(i), normal),
+                **escape_barrier(ctrl, p, slots, int(i)),
             }
         )
     return rows
