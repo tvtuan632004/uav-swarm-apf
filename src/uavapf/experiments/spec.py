@@ -259,6 +259,7 @@ class Experiment:
     cells: tuple[Cell, ...]
     seeds: tuple[int, int]
     description: str = ""
+    search_digest: str = ""  # T16a: digest of the search file a tuning stage was written from
 
     @property
     def seed_list(self) -> list[int]:
@@ -268,6 +269,8 @@ class Experiment:
         out: dict[str, Any] = {"name": self.name}
         if self.description:
             out["description"] = self.description
+        if self.search_digest:
+            out["search_digest"] = self.search_digest
         out["seeds"] = {"first": self.seeds[0], "last": self.seeds[1]}
         out["configs"] = [c.to_yaml() for c in self.configs]
         out["cells"] = [c.to_yaml() for c in self.cells]
@@ -276,11 +279,16 @@ class Experiment:
 
 def parse_experiment(data: Any) -> Experiment:
     """Validate an experiment mapping (spec §1); raises ExperimentError."""
-    _check_keys("experiment", data, {"name", "seeds", "configs", "cells"}, {"description"})
+    _check_keys(
+        "experiment", data, {"name", "seeds", "configs", "cells"}, {"description", "search_digest"}
+    )
     name = _check_name("experiment", data["name"])
     description = data.get("description", "")
     if not isinstance(description, str):
         raise ExperimentError("experiment: description must be a string")
+    digest = data.get("search_digest", "")
+    if not isinstance(digest, str):
+        raise ExperimentError("experiment: search_digest must be a string")
     if not isinstance(data["configs"], list) or not data["configs"]:
         raise ExperimentError("experiment: configs must be a non-empty list")
     if not isinstance(data["cells"], list) or not data["cells"]:
@@ -301,7 +309,8 @@ def parse_experiment(data: Any) -> Experiment:
     ids = [c.id for c in cells]
     if len(set(ids)) != len(ids):
         raise ExperimentError("experiment: cells must be unique")
-    return Experiment(name, tuple(configs), tuple(cells), parse_seeds(data["seeds"]), description)
+    seeds = parse_seeds(data["seeds"])
+    return Experiment(name, tuple(configs), tuple(cells), seeds, description, digest)
 
 
 def load_experiment(path: Path) -> Experiment:

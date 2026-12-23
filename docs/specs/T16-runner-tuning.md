@@ -1,7 +1,8 @@
 # T16 — Experiment runner, equal-budget tuning setup, statistics report
 
 - Spec + tests + code: Claude (user authorization for this task only) · Review: Codex
-- Tests: `tests/test_t16_runner.py`, `tests/test_t16_tuning_stats.py`.
+- Tests: `tests/test_t16_runner.py`, `tests/test_t16_tuning_stats.py`; T16a fixes:
+  `tests/test_t16a_fixes.py` (§6).
 - Files: `src/uavapf/experiments/` (spec, runner, tuning, stats, report);
   `scripts/run_experiment.py`, `scripts/make_tuning.py` and `scripts/report_experiment.py`;
   `configs/tuning/search.yaml` (the search file); `configs/experiments/t16-trial.yaml`
@@ -16,6 +17,7 @@
 ```yaml
 name: t16-trial              # [A-Za-z0-9][A-Za-z0-9_.+-]*, also the output file name
 description: free text       # optional
+search_digest: 8b8a28408654700f  # optional; written by make_tuning.py (T16a, §6)
 seeds: {first: 0, last: 15}  # inclusive, 0 <= first <= last
 configs:
   - name: proposed           # same pattern, unique
@@ -93,6 +95,10 @@ Appending and resuming:
   else is an error.
 - A job is finished if a stored row has the same (config, config_hash, cell, seed).
   Finished jobs are skipped.
+- Refusal (`DirtyTreeError`, nothing is run; T16a) if the source tree is not clean
+  (`git_dirty` true, or unknown because git failed), or if any stored row was written from
+  such a tree, unless `allow_dirty` (`--allow-dirty`). `--allow-dirty` does not lift the
+  commit and hash checks below.
 - Refusal (`MixedResultsError`, nothing is run) if any stored row has another
   `git_commit`, or another `config_hash` for a configuration name in the file. With
   `allow_mixed`, the stored rows are kept and the jobs missing for the current
@@ -108,7 +114,7 @@ Workers and threads:
 - The rows are identical for 1 and N workers, except for timing fields and file order.
 
 CLI: `uv run python scripts/run_experiment.py FILE.yaml [--workers N] [--dry-run]
-[--allow-mixed] [--final]`.
+[--allow-mixed] [--allow-dirty] [--final]`.
 - `--dry-run` validates the file and prints the jobs, finished and remaining counts per
   method, and the output path. It writes nothing.
 - Exit codes: 0 done, 1 refused or invalid, 130 interrupted. Rows already on disk are
@@ -141,6 +147,9 @@ Stages (stage files and rankings go to `results_root()/tuning/<name>/`):
 - Validation: the best 1 per method from stage 2, plus the three defaults (deduplicated),
   on `cells + validation_extra_cells`, seeds 200–231.
 - Stage 2 and validation refuse an incomplete previous stage. The missing count is printed.
+  They also refuse (T16a) duplicate rows for one (config, cell, seed), rows from more
+  than one commit or from a dirty or unknown tree, and a previous stage file whose
+  `search_digest` differs from the search file's digest (or is missing).
 - Cells (stages 1–2), all wedge with a_max = 5: S1-medium, S2 and random S4, each with
   N = 5 and N = 10. Validation adds random S3-line with N = 10.
 - Budget per method: stage 1 64 × 6 × 4 = 1536 runs, stage 2 8 × 6 × 12 = 576 runs.
@@ -149,6 +158,9 @@ Stages (stage files and rankings go to `results_root()/tuning/<name>/`):
 Score, fixed in advance and the same for every method:
 - per run: −1 if outcome is collision or error, else 0.5·success + 0.5·arrived_fraction;
 - per configuration: the mean over cells of the mean over seeds;
+- scores are compared rounded to 9 decimals (T16a): equal results summed in another seed
+  order differ in the last bits, while distinct scores differ by at least 1/(20·32·7) ≈ 2e-4.
+  The ranking stores the rounded score;
 - ties: lower median formation error, over success and timeout runs (inf if none). After
   that, the earlier config in the stage file wins (config 00 first).
 
@@ -173,15 +185,17 @@ Statistics:
 
 Report (`scripts/report_experiment.py RESULTS.jsonl --reference NAME [--out-dir DIR]`):
 - Cell table (CSV), one row per (cell, config): n, success, collision, timeout, error,
-  success rate with its Wilson CI, mean arrived fraction, median formation error (success
-  and timeout runs), and the minimum clearance and separation over non-error runs.
+  success rate with its Wilson CI, mean arrived fraction (an error run counts as 0, T16a),
+  median formation error (success and timeout runs), and the minimum clearance and
+  separation over non-error runs.
 - Paired table (CSV), per (cell, config ≠ reference), on the seeds present for both:
   - McNemar for success and for collision, with Holm correction within each of the two
-    families, over every (cell, config);
-  - the arrived-fraction difference with its bootstrap CI.
-- Pair accounting: `n_pairs`; `n_missing` (seeds present on one side only, from either
-  side); `n_error_pairs` (an error on either side; excluded from the tests and counted).
-  Nothing is dropped silently.
+    families, over every (cell, config). In the success test an error counts as "not
+    success" (T16a); the collision test leaves pairs with an error out;
+  - the arrived-fraction difference with its bootstrap CI, an error counting as 0 (T16a).
+- Pair accounting: `n_pairs` (every common seed); `n_missing` (seeds present on one side
+  only, from either side); `n_error_pairs` (an error on either side; left out of the
+  collision test only, and counted). Nothing is dropped silently.
 - The Markdown report shows both tables, plus provenance (commits, dirty flag, hashes).
 - Duplicate (config, cell, seed) rows are an error.
 - Output goes next to the results file, unless `--out-dir` is given.
@@ -204,3 +218,39 @@ Report (`scripts/report_experiment.py RESULTS.jsonl --reference NAME [--out-dir 
    range. Each 1-D projection of the unit points hits 63 distinct strata of width 1/64.
    Budgets per method are equal in stages 1 and 2.
 7. Score, Wilson, McNemar, Holm and the paired accounting match hand-computed values.
+
+## 6. T16a (2026-12-23): fixes before tuning
+
+Spec + tests + code: Claude (user authorization for this task only). No change to
+controllers, gains, defaults, `configs/tuning/search.yaml`, the score formula,
+`scripts/pilot.py` or `paper/main.tex`.
+
+1. Ranking compares `round(score, 9)`, then the lower median formation error, then the
+   config order (§3).
+2. `rank_stage` refuses duplicate rows for one (config, cell, seed), whatever their hash.
+3. The runner refuses a dirty or unknown source tree, and stored rows written from one,
+   unless `--allow-dirty` (§2). The commit and hash checks are unchanged.
+4. Report: an error is "not success" in the success test and arrived fraction 0 in the
+   cell mean and the paired difference; the error count stays in both tables (§4).
+5. Stage files carry `search_digest`. `make_tuning.py --stage 2|validation` refuses a
+   previous stage written from another digest (or without one), or whose rows come from
+   more than one commit or from a dirty or unknown tree (§3).
+
+Acceptance (`tests/test_t16a_fixes.py`):
+1. Two configurations with equal exact scores but different float sums (same runs in
+   another seed order) and different formation errors: the lower formation error ranks
+   first, although float order and config order both favour the other one. A real score
+   difference still wins over formation error.
+2. A repeated row, and a repeated row with another hash, are refused by `rank_stage`.
+3. A dirty and an unknown tree are refused (library and CLI); `--allow-dirty` runs and the
+   rows record `git_dirty`. Stored dirty rows are refused on a clean tree. `--allow-dirty`
+   with another commit still raises `MixedResultsError`.
+4. For apf, b1 and b4, a configuration that changes every searched parameter (and, for apf,
+   both law options) reaches the controller field for field: `simulate_job` is stopped
+   before the first step and the controller's config equals the full parameters. The test
+   fails if the b1 or b4 parameters are dropped.
+5. `make_tuning.py`: a dirty row, an unknown-tree row, two commits, an edited search file
+   and a stage file without `search_digest` are refused at stage 2; two commits are refused
+   at validation; the clean case writes both files, each with the digest.
+6. Report: an error paired with a collision is left out of the collision test, counts as
+   "not success" and as arrived 0.

@@ -55,6 +55,10 @@ class MixedResultsError(RunnerError):
     """Stored rows come from another commit or another config hash (see --allow-mixed)."""
 
 
+class DirtyTreeError(RunnerError):
+    """The source tree, or the tree of stored rows, has uncommitted changes (see --allow-dirty)."""
+
+
 def limit_blas_threads() -> None:
     """Set every BLAS/OpenMP thread variable to "1" (inherited by spawned workers)."""
     for key in BLAS_ENV:
@@ -254,15 +258,36 @@ class Plan:
 
 
 def plan_experiment(
-    exp: Experiment, prov: dict[str, Any], *, allow_mixed: bool = False, final: bool = False
+    exp: Experiment,
+    prov: dict[str, Any],
+    *,
+    allow_mixed: bool = False,
+    final: bool = False,
+    allow_dirty: bool = False,
 ) -> Plan:
-    """Check seeds and stored rows, and list the jobs still to run (spec §2)."""
+    """Check seeds, the source tree and stored rows, and list the jobs still to run (spec §2).
+
+    Refuses (DirtyTreeError) when ``prov`` is not a clean tree (``git_dirty`` is not False)
+    or a stored row was written from one, unless ``allow_dirty`` (T16a).
+    """
     if exp.seeds[1] >= FINAL_SEED and not final:
         raise RunnerError(
             f"seeds >= {FINAL_SEED} are reserved for the main experiment; pass --final to use them"
         )
     path = results_path(exp.name)
     rows, valid = read_rows(path)
+    if not allow_dirty:
+        if prov["git_dirty"] is not False:
+            raise DirtyTreeError(
+                f"the source tree at {prov['git_commit']} has uncommitted changes (or git is "
+                "unavailable); commit them first, or pass --allow-dirty"
+            )
+        dirty = sum(r.get("git_dirty") is not False for r in rows)
+        if dirty:
+            raise DirtyTreeError(
+                f"{path}: {dirty} stored rows were written from a dirty or unknown source tree; "
+                "use a new experiment name, or pass --allow-dirty"
+            )
     size = path.stat().st_size if path.exists() else 0
     current = {c.name: c.hash for c in exp.configs}
     mixed = []
@@ -393,13 +418,14 @@ def run_experiment(
     dry_run: bool = False,
     allow_mixed: bool = False,
     final: bool = False,
+    allow_dirty: bool = False,
     prov: dict[str, Any] | None = None,
     run_fn: Callable[[Job], dict] = run_job,
     progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[Plan, int]:
     """Plan, then (unless ``dry_run``) execute; return the plan and the number of new rows."""
     prov = provenance() if prov is None else prov
-    plan = plan_experiment(exp, prov, allow_mixed=allow_mixed, final=final)
+    plan = plan_experiment(exp, prov, allow_mixed=allow_mixed, final=final, allow_dirty=allow_dirty)
     if dry_run or not plan.todo:
         return plan, 0
     return plan, execute(

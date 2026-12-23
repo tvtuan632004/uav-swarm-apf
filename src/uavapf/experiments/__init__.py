@@ -3,6 +3,7 @@
 from uavapf.experiments.runner import (
     BLAS_ENV,
     TIMING_FIELDS,
+    DirtyTreeError,
     Job,
     MixedResultsError,
     RunnerError,
@@ -30,6 +31,7 @@ __all__ = [
     "METHODS",
     "TIMING_FIELDS",
     "Cell",
+    "DirtyTreeError",
     "Experiment",
     "ExperimentError",
     "Job",

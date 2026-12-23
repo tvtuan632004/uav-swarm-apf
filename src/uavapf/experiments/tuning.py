@@ -33,6 +33,7 @@ from uavapf.experiments.stats import config_score, median_formation_error
 
 STAGES = ("stage1", "stage2", "validation")
 SIG_DIGITS = 4  # sampled values are rounded to 4 significant digits
+SCORE_DECIMALS = 9  # T16a: scores are compared rounded (distinct scores differ by >= 2e-4)
 
 
 @dataclass(frozen=True)
@@ -203,7 +204,8 @@ def sample_configs(search: Search, space: MethodSpace) -> list[RunConfig]:
 def _experiment(search: Search, stage: str, configs: Sequence[RunConfig]) -> Experiment:
     cells = search.cells + (search.extra_cells if stage == "validation" else ())
     text = f"make_tuning.py {stage} of search {search.name!r} (digest {search.digest})"
-    return Experiment(f"{search.name}-{stage}", tuple(configs), cells, search.seeds[stage], text)
+    name = f"{search.name}-{stage}"
+    return Experiment(name, tuple(configs), cells, search.seeds[stage], text, search.digest)
 
 
 def stage1(search: Search) -> Experiment:
@@ -213,11 +215,25 @@ def stage1(search: Search) -> Experiment:
 
 
 def rank_stage(exp: Experiment, rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Score every config of a finished stage; raises ValueError if any row is missing.
+    """Score every config of a finished stage; raises ValueError if any row is missing or
+    if a (config, cell, seed) has more than one row.
 
-    Order: method (apf, b1, b4), then higher score, lower median formation error, earlier
-    config in the stage file. ``rank`` is 1-based within the method.
+    Order: method (apf, b1, b4), then higher score rounded to ``SCORE_DECIMALS`` decimals
+    (equal results summed in another seed order are a tie, T16a), lower median formation
+    error, earlier config in the stage file. ``rank`` is 1-based within the method.
     """
+    seen: set[tuple[str, str, int]] = set()
+    dups = []
+    for r in rows:
+        k = (r["config"], r["cell"], r["seed"])
+        if k in seen:
+            dups.append(k)
+        seen.add(k)
+    if dups:
+        raise ValueError(
+            f"stage {exp.name}: duplicate rows for (config, cell, seed), e.g. {dups[:3]} "
+            f"({len(dups)} in all); a changed configuration needs a new name"
+        )
     keyed = {(r["config"], r["config_hash"], r["cell"], r["seed"]): r for r in rows}
     cells = [c.id for c in exp.cells]
     missing, out = 0, []
@@ -230,7 +246,7 @@ def rank_stage(exp: Experiment, rows: Sequence[Mapping[str, Any]]) -> list[dict[
             {
                 "method": cfg.method,
                 "config": cfg.name,
-                "score": config_score(mine, cells),
+                "score": round(config_score(mine, cells), SCORE_DECIMALS),
                 "median_formation_error": median_formation_error(mine),
                 "index": i,
                 "runs": len(mine),
@@ -256,13 +272,36 @@ def rank_stage(exp: Experiment, rows: Sequence[Mapping[str, Any]]) -> list[dict[
     return out
 
 
+def check_previous_stage(
+    search: Search, prev: Experiment, rows: Sequence[Mapping[str, Any]]
+) -> None:
+    """Refuse (ValueError) a previous stage written from another search file, or whose rows
+    come from more than one commit or from a dirty (or unknown) source tree (T16a)."""
+    if prev.search_digest != search.digest:
+        raise ValueError(
+            f"{prev.name} was written from search digest {prev.search_digest or '(none)'}, "
+            f"but the search file has digest {search.digest}; write every stage from one file"
+        )
+    commits = sorted({str(r.get("git_commit")) for r in rows})
+    if len(commits) > 1:
+        raise ValueError(f"rows of {prev.name} come from {len(commits)} commits: {commits}")
+    dirty = sum(r.get("git_dirty") is not False for r in rows)
+    if dirty:
+        raise ValueError(
+            f"{dirty} rows of {prev.name} were written from a dirty or unknown source tree"
+        )
+
+
 def next_stage(
     search: Search, stage: str, prev: Experiment, rows: Sequence[Mapping[str, Any]]
 ) -> tuple[Experiment, list[dict[str, Any]]]:
     """Stage 2 (best ``keep`` per method of stage 1) or validation (best ``keep`` of stage 2
-    plus the default config of each method). Returns the experiment and the ranking."""
+    plus the default config of each method). Returns the experiment and the ranking.
+
+    Raises ValueError if :func:`check_previous_stage` or :func:`rank_stage` refuses."""
     if stage not in ("stage2", "validation"):
         raise ValueError("stage must be 'stage2' or 'validation'")
+    check_previous_stage(search, prev, rows)
     ranking = rank_stage(prev, rows)
     by_name = {c.name: c for c in prev.configs}
     chosen = [by_name[r["config"]] for r in ranking if r["rank"] <= search.keep[stage]]

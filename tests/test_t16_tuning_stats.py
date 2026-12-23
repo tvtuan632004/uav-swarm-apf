@@ -159,12 +159,13 @@ def test_paired_table_accounting():
     table = paired_table(report_rows(), "r")
     c1 = next(p for p in table if p["cell"] == "c1")
     # common seeds 1-4; seed 2 has an error; seeds 0 and 5 are on one side only
-    assert (c1["n_pairs"], c1["n_missing"], c1["n_error_pairs"]) == (3, 2, 1)
-    # success: seed 1 reference only (b), seeds 3 and 4 config only (c)
-    assert (c1["success_b"], c1["success_c"], c1["success_ref"], c1["success_cfg"]) == (1, 2, 1, 2)
-    assert c1["p_success"] == pytest.approx(1.0)  # 2 * (1 + 3)/8 -> 1
-    assert (c1["collision_b"], c1["collision_c"]) == (1, 0)
-    assert c1["arrived_diff"] == pytest.approx((-0.4 + 0.2 + 0.8) / 3)
+    assert (c1["n_pairs"], c1["n_missing"], c1["n_error_pairs"]) == (4, 2, 1)
+    # T16a: the error counts as "not success": seeds 1, 2 reference only (b), 3, 4 config only (c)
+    assert (c1["success_b"], c1["success_c"], c1["success_ref"], c1["success_cfg"]) == (2, 2, 2, 2)
+    assert c1["p_success"] == pytest.approx(1.0)  # 2 * (1 + 4 + 6)/16 -> 1
+    assert (c1["collision_b"], c1["collision_c"]) == (1, 0)  # error pair left out
+    # T16a: the error counts as arrived 0 (seed 2: 0 - 1)
+    assert c1["arrived_diff"] == pytest.approx((-0.4 - 1.0 + 0.2 + 0.8) / 4)
     c2 = next(p for p in table if p["cell"] == "c2")
     assert (c2["n_pairs"], c2["n_missing"], c2["n_error_pairs"]) == (0, 2, 0)
     assert math.isnan(c2["p_success"]) and math.isnan(c2["p_success_holm"])
@@ -181,7 +182,7 @@ def test_cell_table_counts(tmp_path):
     assert (o["n"], o["success"], o["collision"], o["timeout"], o["error"]) == (5, 3, 0, 1, 1)
     assert o["success_rate"] == pytest.approx(0.6)
     assert (o["success_ci_low"], o["success_ci_high"]) == pytest.approx(wilson_interval(3, 5))
-    assert o["arrived_fraction"] == pytest.approx((0.6 + 1 + 1 + 1) / 4)  # error row left out
+    assert o["arrived_fraction"] == pytest.approx((0.6 + 0 + 1 + 1 + 1) / 5)  # T16a: error = 0
     assert o["median_formation_error"] == pytest.approx(0.35)
     assert (o["min_clearance"], o["min_separation"]) == (0.4, 0.7)
     paths = write_report(report_rows(), "r", tmp_path, "rep")

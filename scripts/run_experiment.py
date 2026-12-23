@@ -4,7 +4,8 @@ Rows go to $UAVAPF_RESULTS/experiments/<name>.jsonl, one JSON object per line, a
 each run finishes. Rerun the same command to continue after an interruption.
 
 Run: uv run python scripts/run_experiment.py FILE.yaml [--workers N] [--dry-run]
-        [--allow-mixed] [--final]
+        [--allow-mixed] [--allow-dirty] [--final]
+A dirty source tree is refused unless --allow-dirty (T16a).
 """
 
 from __future__ import annotations
@@ -46,6 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--allow-mixed", action="store_true", help="accept stored rows of another commit/hash"
     )
+    ap.add_argument(
+        "--allow-dirty", action="store_true", help="run from a tree with uncommitted changes"
+    )
     ap.add_argument("--final", action="store_true", help="allow seeds >= 1000 (main experiment)")
     return ap
 
@@ -61,8 +65,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     prov = provenance()
-    if prov["git_dirty"]:
-        print(f"warning: the source tree at {prov['git_commit'][:12]} has uncommitted changes")
+    if prov["git_dirty"] is not False and args.allow_dirty:
+        print(f"warning (--allow-dirty): the source tree at {prov['git_commit'][:12]} is not clean")
     t0 = time.perf_counter()
     state = {"done": 0, "total": 0}
 
@@ -75,7 +79,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     try:
-        plan = plan_experiment(exp, prov, allow_mixed=args.allow_mixed, final=args.final)
+        plan = plan_experiment(
+            exp, prov, allow_mixed=args.allow_mixed, final=args.final, allow_dirty=args.allow_dirty
+        )
         state["total"] = len(plan.todo)
         per_method = Counter(j.config.method for j in plan.todo)
         print(
@@ -94,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
             workers=args.workers,
             allow_mixed=args.allow_mixed,
             final=args.final,
+            allow_dirty=args.allow_dirty,
             prov=prov,
             progress=progress,
         )

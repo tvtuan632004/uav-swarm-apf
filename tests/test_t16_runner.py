@@ -349,10 +349,11 @@ def load_cli():
     return module
 
 
-def test_cli_dry_run_and_refusals(results, tmp_path, capsys):
+def test_cli_dry_run_and_refusals(results, tmp_path, capsys, monkeypatch):
     import yaml
 
     cli = load_cli()
+    monkeypatch.setattr(cli, "provenance", lambda: PROV)  # T16a: a dirty tree is refused
     f = tmp_path / "e.yaml"
     f.write_text(yaml.safe_dump(experiment()), encoding="utf-8")
     assert cli.main([str(f), "--dry-run"]) == 0

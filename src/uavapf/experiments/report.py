@@ -23,6 +23,11 @@ from uavapf.paths import ensure_dir
 OUTCOMES = ("success", "collision", "timeout", "error")
 
 
+def arrived(row: dict[str, Any]) -> float:
+    """Arrived fraction of a row; 0 for an error row (T16a)."""
+    return 0.0 if row["outcome"] == "error" else float(row["arrived_fraction"])
+
+
 def index_rows(rows: Sequence[dict[str, Any]]) -> dict[tuple[str, str], dict[int, dict]]:
     """{(cell, config): {seed: row}}; raises ValueError on a duplicate (config, cell, seed)."""
     index: dict[tuple[str, str], dict[int, dict]] = {}
@@ -66,9 +71,7 @@ def cell_table(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
                     "success_rate": counts["success"] / len(runs),
                     "success_ci_low": lo,
                     "success_ci_high": hi,
-                    "arrived_fraction": (
-                        float(np.mean([r["arrived_fraction"] for r in ok])) if ok else math.nan
-                    ),
+                    "arrived_fraction": float(np.mean([arrived(r) for r in runs])),  # error = 0
                     "median_formation_error": median_formation_error(runs),
                     "min_clearance": min((r["min_clearance"] for r in ok), default=math.nan),
                     "min_separation": min((r["min_separation"] for r in ok), default=math.nan),
@@ -82,9 +85,11 @@ def paired_table(
 ) -> list[dict[str, Any]]:
     """Paired comparison of every other config against ``reference`` in every cell.
 
-    Pairs are the seeds present for both. ``n_missing`` counts seeds present on one side
-    only; ``n_error_pairs`` counts pairs with an error on either side (left out of the tests).
-    Holm correction is applied within the success family and within the collision family.
+    Pairs are the seeds present for both (``n_pairs``); ``n_missing`` counts seeds present on
+    one side only. An error counts as "not success" in the success test and as arrived
+    fraction 0 in the difference (T16a). ``n_error_pairs`` counts pairs with an error on
+    either side; only the collision test leaves them out. Holm correction is applied within
+    the success family and within the collision family.
     """
     index = index_rows(rows)
     configs = _order(rows, "config")
@@ -104,18 +109,19 @@ def paired_table(
                 "cell": cell,
                 "config": config,
                 "reference": reference,
-                "n_pairs": len(good),
+                "n_pairs": len(pairs),
                 "n_missing": len(set(ref) ^ set(other)),
                 "n_error_pairs": len(pairs) - len(good),
             }
-            for event in ("success", "collision"):
-                b = sum(a["outcome"] == event and o["outcome"] != event for a, o in good)
-                c = sum(a["outcome"] != event and o["outcome"] == event for a, o in good)
-                row[f"{event}_ref"] = sum(a["outcome"] == event for a, _ in good)
-                row[f"{event}_cfg"] = sum(o["outcome"] == event for _, o in good)
+            # success: every pair (an error is "not success"); collision: error pairs left out
+            for event, used in (("success", pairs), ("collision", good)):
+                b = sum(a["outcome"] == event and o["outcome"] != event for a, o in used)
+                c = sum(a["outcome"] != event and o["outcome"] == event for a, o in used)
+                row[f"{event}_ref"] = sum(a["outcome"] == event for a, _ in used)
+                row[f"{event}_cfg"] = sum(o["outcome"] == event for _, o in used)
                 row[f"{event}_b"], row[f"{event}_c"] = b, c
-                row[f"p_{event}"] = mcnemar_exact(b, c) if good else math.nan
-            diffs = [o["arrived_fraction"] - a["arrived_fraction"] for a, o in good]
+                row[f"p_{event}"] = mcnemar_exact(b, c) if used else math.nan
+            diffs = [arrived(o) - arrived(a) for a, o in pairs]
             lo, hi = bootstrap_mean_ci(diffs, n_boot=n_boot, seed=seed)
             row["arrived_diff"] = float(np.mean(diffs)) if diffs else math.nan
             row["arrived_diff_ci_low"], row["arrived_diff_ci_high"] = lo, hi
@@ -150,7 +156,7 @@ def markdown(
         lines += [
             f"## {cell}",
             "",
-            "| config | n | succ/coll/tout/err | success [Wilson 95%] | arrived | "
+            "| config | n | succ/coll/tout/err | success [Wilson 95%] | arrived (error = 0) | "
             "med. e_F (m) | min clear. (m) | min sep. (m) |",
             "|---|---|---|---|---|---|---|---|",
         ]
@@ -169,7 +175,8 @@ def markdown(
             f"## Paired comparison against `{ref}` (common seeds)",
             "",
             "McNemar exact tests, Holm-adjusted within each family; b = reference only, "
-            "c = config only. Δ arrived = config − reference, bootstrap 95 % CI.",
+            "c = config only. Δ arrived = config − reference, bootstrap 95 % CI. An error "
+            "counts as not success and as arrived 0; the collision test leaves error pairs out.",
             "",
             "| cell | config | pairs | missing | error pairs | success b/c | p (Holm) | "
             "collision b/c | p (Holm) | Δ arrived [95% CI] |",
