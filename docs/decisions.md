@@ -2,6 +2,100 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-24 · D022 (ACCEPTED) · Capped tracking becomes the paper method
+
+The user made this decision before any run at seed ≥ 1000. The paper method is
+apf-13-cap (apf-13 with `saturation_cap: auto`). apf-13 becomes the no-cap ablation
+and remains in every main file. Update the main files once, together with B2.
+
+The primary test is apf-13-cap vs b4-17 success in S4-closed N5 at a_max = 5 m/s²,
+using the raw two-sided exact McNemar p-value. Always report the pooled S1+S2
+success difference alongside it (N5/N10, a_max = 5 m/s²), with a 95% bootstrap CI
+resampling whole seeds across all four cells. Report the D021 comparison of apf-13
+vs b4-17 as secondary.
+
+Disclose that the cap was added after tuning and after round two, motivated by
+development seeds 36–47 and checked once on seeds 48–59. The cap level is computed
+from the frozen gains. D020's tuning criteria were evaluated on apf-13, before
+the cap was added. The cap increased median formation error in five of the six
+holdout cells. The other analysis and disclosure rules in D021 still apply.
+
+## 2026-12-24 · D019 (ACCEPTED) · Saturation-aware tracking cap
+
+The optional `saturation_cap: auto` caps the velocity-independent tracking vector at
+S and the total gyro vector at Ω = kg(1 + μ). It requires absolute gyro and obstacle
+damping and finite attraction. For bounded acceleration the calculation uses h = Rⁿ,
+V = S/kd, K = kd + kr ka and G = ΩV. Solve M(ρ*) = 2S + 2G + KV and
+V² = √2 a_max ρ* at the limiting S. For apf-13, S is 2.027, 2.432 and 3.060 m/s² at
+a_max 2, 3 and 5 m/s². Unlimited acceleration disables the caps. The default `none`
+preserves the frozen parameters and hashes.
+
+The [T13h analysis](paper-notes.md#single-obstacle-braking-bound-with-the-tracking-cap-t13h-d019)
+gives a continuous-time clearance bound for one inbound passage past one obstacle with
+fixed h and bounded entry speed. The wider braking layer gives positive clearance
+margins of approximately 0.028, 0.027 and 0.025 m at the three limits. These hypotheses
+do not extend to the swarm. D022 records the user's decision about the main experiment.
+
+**Reproduction, seeds 36–47.** All 120 runs matched the supplied outcomes. The entries
+are success / collision / timeout. At each S1 limit the cap traded collisions or
+successes for additional timeouts. The capped run gained five successes in each S4-closed cell.
+
+| Cell | apf-13 | apf-13-cap |
+|---|---:|---:|
+| S1-medium N10 a2 | 7/5/0 | 7/0/5 |
+| S1-medium N10 a3 | 11/1/0 | 7/0/5 |
+| S1-medium N10 a5 | 12/0/0 | 10/0/2 |
+| S4-closed N5 a2 | 7/0/5 | 12/0/0 |
+| S4-closed N5 a5 | 6/0/6 | 11/0/1 |
+
+**Isolated cylinder checks.** At each limit all 60 constant-h approaches cleared the
+cylinder at its calculated S. On the same cylinders, scanning integer S from 2 m/s²
+in steps of 1 m/s² found the first contacts at S = 6, 7 and 9 m/s² for limits 2, 3 and
+5 respectively (41, 29 and 35 contacts out of 60). These runs start at speed S/kd.
+
+**Holdout, seeds 48–59.** The fixed 216-run trial completed with no runner errors
+and no subsequent controller or configuration changes. Mean arrived fraction and
+minimum clearance include all runs. Median formation error covers successes and
+timeouts. B4 diagnostics are the maximum slack and sum of solver failures in each cell.
+
+| Cell | Method | Success/collision/timeout | Mean arrived | Min clearance (m) | Median formation error (m) | B4 max slack | B4 failures |
+|---|---|---:|---:|---:|---:|---:|---:|
+| S1-medium N10 a2 | apf-13 | 8/4/0 | 0.667 | −0.0026 | 0.3445 | – | – |
+| S1-medium N10 a2 | apf-13-cap | 11/0/1 | 0.992 | 0.3199 | 1.8468 | – | – |
+| S1-medium N10 a2 | b4-17 | 12/0/0 | 1.000 | 0.2003 | 0.1403 | 0.000655614 | 0 |
+| S1-medium N10 a3 | apf-13 | 12/0/0 | 1.000 | 0.0112 | 0.3728 | – | – |
+| S1-medium N10 a3 | apf-13-cap | 11/0/1 | 0.992 | 0.3255 | 1.0546 | – | – |
+| S1-medium N10 a3 | b4-17 | 12/0/0 | 1.000 | 0.1899 | 0.1227 | 0.000752147 | 0 |
+| S1-medium N10 a5 | apf-13 | 12/0/0 | 1.000 | 0.2805 | 0.3592 | – | – |
+| S1-medium N10 a5 | apf-13-cap | 11/0/1 | 0.992 | 0.3947 | 0.5093 | – | – |
+| S1-medium N10 a5 | b4-17 | 12/0/0 | 1.000 | 0.1859 | 0.1201 | 0.000657100 | 0 |
+| S4-closed N5 a2 | apf-13 | 5/0/7 | 0.883 | 0.3651 | 1.8358 | – | – |
+| S4-closed N5 a2 | apf-13-cap | 12/0/0 | 1.000 | 0.5461 | 1.9982 | – | – |
+| S4-closed N5 a2 | b4-17 | 0/0/12 | 0.767 | 0.1887 | 2.3097 | 0.000842228 | 0 |
+| S4-closed N5 a5 | apf-13 | 5/0/7 | 0.883 | 0.5270 | 1.8290 | – | – |
+| S4-closed N5 a5 | apf-13-cap | 9/0/3 | 0.950 | 0.5270 | 1.3613 | – | – |
+| S4-closed N5 a5 | b4-17 | 0/0/12 | 0.750 | 0.1813 | 2.3366 | 0.000888872 | 0 |
+| S2 N10 a2 | apf-13 | 10/0/2 | 0.967 | 0.4045 | 0.1051 | – | – |
+| S2 N10 a2 | apf-13-cap | 10/0/2 | 0.967 | 0.3706 | 0.8401 | – | – |
+| S2 N10 a2 | b4-17 | 12/0/0 | 1.000 | 0.1881 | 0.0584 | 0.000328290 | 0 |
+
+Discordant successes for matched seeds, reported as first method only / second method only.
+
+| Cell | apf-13 / apf-13-cap | apf-13 / b4-17 | apf-13-cap / b4-17 |
+|---|---:|---:|---:|
+| S1-medium N10 a2 | 1/4 | 0/4 | 0/1 |
+| S1-medium N10 a3 | 1/0 | 0/0 | 0/1 |
+| S1-medium N10 a5 | 1/0 | 0/0 | 0/1 |
+| S4-closed N5 a2 | 0/7 | 5/0 | 12/0 |
+| S4-closed N5 a5 | 0/4 | 5/0 | 9/0 |
+| S2 N10 a2 | 0/0 | 0/2 | 0/2 |
+| Total | 3/15 | 10/6 | 21/5 |
+
+Totals are 52/4/16 for apf-13, 64/0/8 for apf-13-cap and 48/0/24 for b4-17.
+The cap added one timeout at each S1 limit and raised median formation error in
+five of six cells compared with apf-13. The largest B4 slack was 0.000888872,
+with zero solver failures across all 72 B4 runs.
+
 ## 2026-12-23 · D021 (ACCEPTED) · Frozen methods and main experiment analysis
 The paper method is apf-13 (preset `proposed`, hash `c85adca1ad9f0842`). The frozen
 baselines are b1-48 (`19de63396dc55949`) and b4-17 (`74667b54203b58f9`). Their exact

@@ -24,7 +24,7 @@ import numpy as np
 
 import uavapf
 from uavapf.baselines import HOCBFConfig, HOCBFController, KhatibConfig, KhatibController
-from uavapf.control import APFController, StallReset, TrackingController
+from uavapf.control import APFController, StallReset, TrackingController, safe_push_cap
 from uavapf.experiments.spec import FINAL_SEED, Cell, Experiment, RunConfig
 from uavapf.metrics import (
     RunMetrics,
@@ -52,7 +52,7 @@ METRIC_FIELDS = tuple(f.name for f in dataclasses.fields(RunMetrics))
 B4_FIELDS = ("solver_failures", "solver_inaccurate", "max_slack", "call_ms_swarm")
 PASSAGE_FIELDS = ("s4_through", "s4_around", "s4_never")  # T17 §2: S4 only, else null
 TIMING_FIELDS = ("wall_s", "call_ms_swarm")  # the only fields that may differ on a repeat
-LAW_KEYS = ("obstacle_damping", "gyro_frame")
+LAW_KEYS = ("obstacle_damping", "gyro_frame", "saturation_cap")
 
 
 class RunnerError(ValueError):
@@ -149,6 +149,12 @@ def simulate_job(job: Job) -> dict[str, Any]:
         cfg = dataclasses.replace(
             scn.controller, **{k: v for k, v in p.items() if k not in LAW_KEYS}
         )
+        caps = {}
+        if p.get("saturation_cap") == "auto" and cell.a_max is not None:
+            if scn.reference is None:
+                raise ValueError("saturation_cap auto requires a tracking reference")
+            # T13h, paper-notes.md: the cap depends on a_max, a cell field.
+            caps = {"push_cap": safe_push_cap(cfg, cell.a_max), "gyro_cap": cfg.kg * (1 + cfg.mu)}
         if scn.reference is not None:
             ctrl = TrackingController(
                 scn.slots,
@@ -158,6 +164,7 @@ def simulate_job(job: Job) -> dict[str, Any]:
                 cfg,
                 obstacle_damping=p["obstacle_damping"],
                 gyro_frame=p["gyro_frame"],
+                **caps,
             )
         else:
             ctrl = APFController(scn.slots, scn.edges, scn.obstacles, cfg)

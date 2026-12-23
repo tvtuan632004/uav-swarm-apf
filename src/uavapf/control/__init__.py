@@ -4,7 +4,7 @@ from uavapf.control.apf import APFConfig, APFController, ControlComponents
 from uavapf.control.presets import PRESETS, LawPreset, law_preset
 from uavapf.control.reference import StraightPath
 from uavapf.control.reset import ResetConfig, StallReset
-from uavapf.control.tracking import TrackingController
+from uavapf.control.tracking import TrackingController, safe_push_cap
 
 __all__ = [
     "APFConfig",
@@ -17,4 +17,5 @@ __all__ = [
     "StraightPath",
     "TrackingController",
     "law_preset",
+    "safe_push_cap",
 ]

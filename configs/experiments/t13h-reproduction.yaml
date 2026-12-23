@@ -1,0 +1,17 @@
+name: t13h-reproduction
+seeds: {first: 36, last: 47}
+configs:
+  - name: apf-13
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723}
+  - name: apf-13-cap
+    method: apf
+    base: proposed
+    params: {attraction_cap: 2.621, eta: 0.1537, goal_cap: 2.216, kd: 1.69, kg: 0.4496, kr: 0.07063, rho0: 2.723, saturation_cap: auto}
+cells:
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 2, random_geometry: false}
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 3, random_geometry: false}
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S4, variant: closed, n: 5, formation: wedge, a_max: 2, random_geometry: true}
+  - {scenario: S4, variant: closed, n: 5, formation: wedge, a_max: 5, random_geometry: true}

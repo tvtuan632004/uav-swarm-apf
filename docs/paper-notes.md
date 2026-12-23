@@ -256,6 +256,89 @@ become timeouts with no collision at a_max = ∞, and all still collide at a_max
 dt = 0.0025 s. They come from saturation, not from the RK4 step, so this bound does not
 cover the runs where the controller actually fails.
 
+## Single-obstacle braking bound with the tracking cap (T13h, D019)
+
+**Proposition.** For one inbound passage, let ρ* be the radius in the cap calculation
+and ρ** the clearance where the repulsive magnitude reaches the larger of the two
+braking thresholds below. If ρ** > ρ* and the speed at inward entry into ρ** is at most
+V = S/kd, the clearance throughout that passage is at least ρ** − ρ* > 0.
+
+Consider one agent outside a static sphere or infinite cylinder in continuous time.
+Use a constant h > 0, no reset, and the exact clearance without the simulation clamp.
+Let n be the outward unit normal, P the sphere or cylinder projector, and r_o the
+obstacle radius. Then ∇²ρ = (P − nnᵀ)/(ρ + r_o) is PSD and annihilates n.
+Within the influence region the obstacle potential is h φ(ρ), with φ′ ≤ 0 and φ″ ≥ 0.
+Its Hessian has radial eigenvalue h φ″ and nonpositive tangent eigenvalues, including
+zero along a cylinder axis. Hence [Q]_+ = h φ″ nnᵀ exactly. Outside ρ₀ both force
+and obstacle damping vanish.
+
+Write the command as u = T + M n − Dv − kr h φ″ n(n·v) + ω × v,
+with ‖T‖ ≤ S, D = kd I + kr H_a, and M = −h φ′. Let V = S/kd,
+K = kd + kr ka, Ω = kg(1 + μ), and G = ΩV. The applied acceleration
+is σu, where σ = min(1, a_max/‖u‖) for nonzero u and σ = 1 at u = 0.
+
+**(a) Speed during approach.** With n·v ≤ 0, v·u ≤ S‖v‖ − kd‖v‖².
+The gyro does zero work, both damping Hessians are PSD, and the repulsion does
+nonpositive work. Multiplication by σ preserves the sign. On any approaching
+interval beginning at speed at most V the speed cannot cross upward through V.
+This argument gives no invariant while receding, when the obstacle does positive work.
+
+**(b) Braking cone.** Suppose n·v ≤ 0 and ‖v‖ ≤ V. Let t be any unit
+tangent and w = n − t. Isotropic damping gives w·v ≤ V. A general PSD
+contraction alone would give only √2 ka V for w·H_a v. The capped-attraction
+Hessian has the stronger bound using its exact form from T13f.
+Write H_a = (ka/q)(I − β eeᵀ) with e a unit vector along the tracking error,
+q ≥ 1 and β = 1 − q⁻² (when the error is zero, β = 0).
+For v ≠ 0, put x = v/‖v‖ and z = w·x ≤ 1. The smallest eigenvalue of
+(wxᵀ + xwᵀ)/2 is (z − √2)/2, so
+
+    w·H_a x ≤ (ka/q)[z + β(√2 − z)/2]
+             ≤ (ka/q)[1 + β(√2 − 1)/2] ≤ ka.
+
+The last inequality uses β ≤ 2(q − 1). It follows that w·Dv ≤ KV.
+Obstacle damping points outward on approach. The push and gyro each contribute
+at worst −√2 S and −√2 G to w·u, respectively. Therefore M ≥ √2(S + G) + KV
+gives w·u ≥ 0 for every t. In the saturated branch this implies n·(σu) ≥ a_max/√2.
+In the unsaturated branch,
+−kd n·v ≥ 0 and −kr n·H_a v ≥ −kr ka V, giving
+n·u ≥ M − S − G − kr ka V. Thus M ≥ S + G + kr ka V + a_max/√2
+gives the same lower bound in the unsaturated branch.
+
+**(c) Braking layer and stopping distance.** Define
+
+    M(ρ**) = max(√2(S + G) + KV, S + G + kr ka V + a_max/√2).
+
+The cone threshold is strictly below M(ρ*) = 2S + 2G + KV since S + G > 0.
+The unsaturated threshold is strictly below M(ρ*) whenever
+a_max/√2 < 2S + G, using kd V = S. This inequality holds for apf-13 at all
+three limits below. Since M is strictly decreasing, ρ** > ρ* in those cases.
+
+In 0 < ρ ≤ ρ**, convexity gives ρ̈ = n·(σu) + vᵀ∇²ρ v ≥ a_max/√2
+while approaching. At inward entry, −ρ̇ ≤ ‖v‖ ≤ V, and (a) preserves the speed
+bound through the passage. Integrating the bound on ρ̈ until ρ̇ reaches zero
+limits the inward distance to V²/(√2 a_max) = ρ*. Hence the clearance is at
+least ρ** − ρ*, even at equality in the original cap formula. For an approach
+starting inside the layer, use its initial clearance and inward speed in the
+stopping-distance comparison. A later inward passage needs its own entry condition.
+
+**Cap calculation.** Substitute V² = √2 a_max ρ* and S = kd V into the force
+balance. The left side M decreases strictly from infinity to zero on (0, ρ₀) and
+the right side increases with √ρ*. The unique intersection gives the largest S
+allowed by the weak stopping inequality. For apf-13 using the far-slot proxy
+h = Rⁿ it yields S ≈ 2.026969, 2.432179 and 3.059532 m/s² at limits 2, 3 and
+5 m/s², respectively. The proxy is the upper asymptote of the actual goal factor.
+
+| a_max (m/s²) | ρ* (m) | ρ** (m) | Guaranteed clearance (m) |
+|---:|---:|---:|---:|
+| 2 | 0.508599 | 0.536108 | 0.027509 |
+| 3 | 0.488182 | 0.514728 | 0.026546 |
+| 5 | 0.463502 | 0.488867 | 0.025365 |
+
+**Scope.** This calculation does not cover several obstacles, agent pairs, small h
+near a slot, variable h and the resulting gradient/Hessian terms, resets, clamped
+contact forces, or time discretisation. The actual swarm trials assess the capped
+tracking variant empirically.
+
 ## Tried and rejected: safety-first allocation of the a_max budget (not implemented)
 
 Idea: when ‖u_i‖ > a_max, scale only the nominal part (feed-forward, attraction, K_d term)

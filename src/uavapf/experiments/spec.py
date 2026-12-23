@@ -22,10 +22,12 @@ METHODS = ("apf", "b1", "b4")
 FINAL_SEED = 1000  # seeds >= 1000 are reserved for the main experiment (--final)
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*")
 _FIXED = ("d_min",)  # scenario collision distance, shared with the collision metric
-_LAW = {"obstacle_damping": "absolute", "gyro_frame": "relative"}  # pilot LAW_DEFAULTS
+_LAW = {"obstacle_damping": "absolute", "gyro_frame": "relative"}
+_OPTIONAL_LAW = {"saturation_cap": "none"}
 _LAW_CHOICES = {
     "obstacle_damping": ("absolute", "relative"),
     "gyro_frame": ("relative", "absolute"),
+    "saturation_cap": ("none", "auto"),
 }
 _DATACLASS = {"apf": APFConfig, "b1": KhatibConfig, "b4": HOCBFConfig}
 
@@ -86,6 +88,8 @@ def resolve_params(method: str, base: str, overrides: Mapping[str, Any]) -> dict
     type, or values the configuration dataclass rejects.
     """
     params = method_defaults(method)
+    if method == "apf":
+        params.update(_OPTIONAL_LAW)
     if base != "defaults":
         if method != "apf" or base not in PRESETS:
             allowed = ["defaults", *sorted(PRESETS)] if method == "apf" else ["defaults"]
@@ -99,7 +103,7 @@ def resolve_params(method: str, base: str, overrides: Mapping[str, Any]) -> dict
         if key not in params:
             raise ExperimentError(f"unknown parameter {key!r} for method {method}")
         params[key] = _coerce(key, value, params[key])
-    fields = {k: v for k, v in params.items() if k not in _LAW}
+    fields = {k: v for k, v in params.items() if k not in _LAW and k not in _OPTIONAL_LAW}
     try:
         _DATACLASS[method](**fields)
     except (TypeError, ValueError) as exc:
@@ -108,6 +112,17 @@ def resolve_params(method: str, base: str, overrides: Mapping[str, Any]) -> dict
         for key, choices in _LAW_CHOICES.items():
             if params[key] not in choices:
                 raise ExperimentError(f"{key} must be one of {choices}")
+        if params["saturation_cap"] == "none":
+            # T13h: preserve the original canonical parameters and hashes.
+            del params["saturation_cap"]
+        elif (
+            params["gyro_frame"] != "absolute"
+            or params["obstacle_damping"] != "absolute"
+            or not math.isfinite(params["attraction_cap"])
+        ):
+            raise ExperimentError(
+                "saturation_cap auto requires absolute frames and finite attraction_cap"
+            )
     return params
 
 
@@ -156,7 +171,7 @@ def make_config(
         params = resolve_params(method, base, overrides)
     except ExperimentError as exc:
         raise ExperimentError(f"config {name}: {exc}") from None
-    coerced = tuple((k, params[k]) for k in overrides)
+    coerced = tuple((k, params[k]) for k in overrides if k in params)
     full = tuple(sorted(params.items()))
     return RunConfig(name, method, base, coerced, full, config_hash(method, params))
 

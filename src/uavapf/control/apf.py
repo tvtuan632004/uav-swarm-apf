@@ -97,6 +97,19 @@ class APFConfig:
             raise ValueError("attraction_cap must be > 0 (inf for the quadratic attraction)")
 
 
+def _capped_attraction(
+    track: FloatArray, track2: FloatArray, v: FloatArray, c: APFConfig
+) -> tuple[float, FloatArray, FloatArray]:
+    # T13f / D015: U_a = ka |x|² / (q + 1), F_a = -ka x/q, and exact H_a v.
+    ell = c.attraction_cap / c.ka
+    q = np.sqrt(1.0 + track2 / ell**2)
+    potential = c.ka * float(np.sum(track2 / (q + 1.0)))
+    force = -(c.ka / q)[:, None] * track
+    xv = np.einsum("ij,ij->i", track, v)
+    damping = (c.ka / q)[:, None] * (v - (xv / (ell * q) ** 2)[:, None] * track)
+    return potential, force, damping
+
+
 def goal_factor(g: FloatArray, n: int, cap: float) -> tuple[FloatArray, FloatArray, FloatArray]:
     """Bounded goal factor h(g) = g^n / (1 + (g/R)^n) of T13e (D013) and its derivatives.
 
@@ -303,14 +316,7 @@ class APFController:
             force = -c.ka * track
             damping = c.ka * v  # eq. (12), main.tex (new array)
         else:
-            # T13f / D015: U_a = ka l² (q - 1) = ka |x|² / (q + 1), q = sqrt(1 + |x|²/l²),
-            # force -ka x / q (|force| < F = ka l), Hessian (ka/q)(I - x x^T / (l² q²)).
-            ell = c.attraction_cap / c.ka
-            q = np.sqrt(1.0 + track2 / ell**2)
-            potential = c.ka * float(np.sum(track2 / (q + 1.0)))
-            force = -(c.ka / q)[:, None] * track
-            xv = np.einsum("ij,ij->i", track, v)
-            damping = (c.ka / q)[:, None] * (v - (xv / (ell * q) ** 2)[:, None] * track)
+            potential, force, damping = _capped_attraction(track, track2, v, c)
         omega = np.zeros_like(p)
 
         if len(self.obstacles):

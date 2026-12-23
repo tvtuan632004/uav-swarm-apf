@@ -3,6 +3,37 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-24 · T13h · Codex → Người dùng
+- Đã làm: viết đặc tả T13h trước, thêm giới hạn tùy chọn cho tracking và
+  `saturation_cap: auto` trong runner. Ba mã băm đã chốt và toàn bộ mã băm của
+  các YAML thực nghiệm/tinh chỉnh hiện hữu đều khớp. So sánh 300 lệnh khi tắt giới
+  hạn với T18 cho kết quả giống từng bit. Giữ nguyên các tệp `main-*.yaml`.
+- Kết quả: 120 lượt seed 36–47 khớp toàn bộ số liệu người dùng. Chạy đúng một
+  lượt đánh giá 216 ca seed 48–59, không đổi code hay config sau khi xem kết quả.
+  Tổng thành công / va chạm / hết thời gian: apf-13 52/4/16, apf-13-cap 64/0/8,
+  b4-17 48/0/24. Ở S1, bản giới hạn thêm một lượt hết thời gian ở mỗi mức gia tốc.
+  Trung vị sai số đội hình tăng ở 5/6 ô. Slack lớn nhất của B4 là 0,000888872,
+  không có lỗi bộ giải. Số liệu theo ô và các cặp lệch nằm trong D019 (ACCEPTED).
+- An toàn: 180 lượt tiếp cận trụ trong mô hình h cố định đều không chạm tại S đã
+  tính. Trên lưới S nguyên, va chạm đầu tiên xảy ra ở S = 6, 7 và 9 m/s² tương ứng
+  với a_max = 2, 3 và 5 m/s². Ngưỡng phanh chặt hơn mở rộng miền từ ρ* đến ρ**,
+  cho khoảng hở bảo đảm ρ** − ρ* lần lượt là 0,027509, 0,026546 và 0,025365 m.
+  Chứng minh trong `paper-notes.md` áp dụng cho một lần tiếp cận một vật cản,
+  h cố định, mô hình liên tục và vận tốc lúc vào ρ** không quá S/kd.
+- Kiểm thử cuối: 697/697 đạt, gồm 15 ca T13h, với `uv run --no-sync pytest -q
+  -p no:cacheprovider --basetemp <thư mục tạm>`. Ca T16a lỗi ở lần trước đã
+  đạt sau khi khôi phục giao diện `method_defaults`. Cả hai kiểm tra Ruff đạt.
+- Tiếp tục T13h: giữ giao diện cũ của `method_defaults` bằng cách thêm khóa
+  `saturation_cap` trong bước giải tham số APF. Bổ sung một test cho miền
+  (ρ*, ρ**]. Giữ nguyên luật điều khiển, công thức chọn S, các kết quả đã ghi và
+  các tệp `main-*.yaml`. Không chạy thử nghiệm swarm mới hay seed ≥ 1000.
+  JSONL nằm trong thư mục tạm bỏ qua bởi Git.
+- D022 (ACCEPTED): người dùng chọn apf-13-cap làm phương pháp chính của bài báo
+  trước mọi lượt chạy seed ≥ 1000. So sánh S4-closed N5 ở a_max = 5 m/s² với b4-17
+  là phép thử chính, đi kèm kết quả gộp S1+S2. So sánh bằng apf-13 của D021 là thứ cấp.
+- Tiếp theo: cập nhật các tệp chính cùng B2 trong một lần, giữ apf-13 làm đối chứng
+  không giới hạn trong mọi tệp.
+
 ## 2026-12-23 · T18 · Codex → Người dùng
 - Đã làm: ghi kết quả vòng hai ở `daa1027`, chấp nhận D012–D018 và D020, chốt phương pháp
   và kế hoạch phân tích ở D021. S4-closed N5 có 23/32 so với 5/32 lượt thành công

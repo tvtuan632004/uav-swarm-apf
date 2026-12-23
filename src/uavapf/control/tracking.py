@@ -9,13 +9,21 @@ gyroscopic term can act on it too (``gyro_frame``, docs/specs/T13e-goal-cap-gyro
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from scipy.optimize import brentq
 
-from uavapf.control.apf import APFConfig, APFController, ControlComponents, _cross
+from uavapf.control.apf import (
+    APFConfig,
+    APFController,
+    ControlComponents,
+    _capped_attraction,
+    _cross,
+)
 from uavapf.control.reference import StraightPath
 from uavapf.geometry import Cylinder, Sphere
 
@@ -24,6 +32,50 @@ ObstacleDamping = Literal["absolute", "relative"]
 _OBSTACLE_DAMPING = ("absolute", "relative")
 GyroFrame = Literal["relative", "absolute"]
 _GYRO_FRAME = ("relative", "absolute")
+
+
+def safe_push_cap(config: APFConfig, a_max: float | None) -> float:
+    """Return the T13h stopping-bound push cap in m/s².
+
+    Parameters
+    ----------
+    config : APFConfig
+        Gains with a finite goal cap R in m for bounded acceleration.
+    a_max : float or None
+        Positive acceleration limit in m/s². None and +inf mean unlimited.
+
+    Returns
+    -------
+    float
+        Largest push cap in m/s² from the stopping inequality. The scoped
+        no-contact result requires a strict margin and the other T13h hypotheses.
+    """
+    if a_max is None or a_max == math.inf:
+        return math.inf
+    if not math.isfinite(a_max) or a_max <= 0:
+        raise ValueError("a_max must be positive or unlimited")
+    if not math.isfinite(config.goal_cap):
+        raise ValueError("automatic saturation_cap requires finite goal_cap")
+    c = config
+    # T13h, paper-notes.md: set r = rho*/rho0 and use V² = sqrt(2) a_max rho*.
+    # Solve the equivalent force balance without evaluating the singular force at r = 0.
+    speed_scale = math.sqrt(math.sqrt(2) * a_max * c.rho0)
+    omega = c.kg * (1 + c.mu)
+    linear = 2 * c.kd + 2 * omega + (c.kd + c.kr * c.ka)
+    scale = linear * speed_scale * c.rho0 ** (c.m + 1) / (c.goal_cap**c.n * c.eta)
+
+    def balance(r: float) -> float:
+        return (1 - r) ** (c.m - 1) - scale * r ** (c.m + 1.5)
+
+    r = brentq(balance, 0.0, 1.0)
+    return c.kd * speed_scale * math.sqrt(r)
+
+
+def _norm_scale(vectors: FloatArray, limit: float) -> FloatArray:
+    norm = np.linalg.norm(vectors, axis=1)
+    scale = np.ones_like(norm)
+    np.divide(limit, norm, out=scale, where=norm > limit)
+    return scale[:, None]
 
 
 def moving_slots(slots: FloatArray, path: StraightPath, t: float | ArrayLike) -> FloatArray:
@@ -61,6 +113,11 @@ class TrackingController:
         Velocity crossed with ω_i (T13e, D014). ``"relative"`` (default): ω_i × e_i as in
         main.tex Remark "Moving formation"; ``"absolute"``: ω_i × v_i, which does no work on
         the absolute velocity. ω_i itself is the same in both.
+    push_cap : float, keyword-only
+        Norm limit for the velocity-independent tracking terms in m/s² (T13h).
+    gyro_cap : float, keyword-only
+        Norm limit for the total gyro vector in 1/s (T13h).
+        A finite cap requires both absolute frames and finite attraction_cap.
     """
 
     def __init__(
@@ -73,11 +130,22 @@ class TrackingController:
         *,
         obstacle_damping: ObstacleDamping = "absolute",
         gyro_frame: GyroFrame = "relative",
+        push_cap: float = math.inf,
+        gyro_cap: float = math.inf,
     ) -> None:
         if obstacle_damping not in _OBSTACLE_DAMPING:
             raise ValueError(f"obstacle_damping must be one of {_OBSTACLE_DAMPING}")
         if gyro_frame not in _GYRO_FRAME:
             raise ValueError(f"gyro_frame must be one of {_GYRO_FRAME}")
+        if not push_cap > 0 or not gyro_cap >= 0:
+            raise ValueError("push_cap must be positive and gyro_cap nonnegative")
+        if math.isfinite(push_cap) or math.isfinite(gyro_cap):
+            if obstacle_damping != "absolute" or gyro_frame != "absolute":
+                raise ValueError("saturation caps require absolute obstacle_damping and gyro_frame")
+            if config is None or not math.isfinite(config.attraction_cap):
+                raise ValueError("saturation caps require finite attraction_cap")
+        self.push_cap = push_cap
+        self.gyro_cap = gyro_cap
         self.obstacle_damping: ObstacleDamping = obstacle_damping
         self.gyro_frame: GyroFrame = gyro_frame
         self.base = APFController(slots, edges, obstacles, config)
@@ -108,13 +176,29 @@ class TrackingController:
     def __call__(self, t: float, p: ArrayLike, v: ArrayLike) -> FloatArray:
         """Acceleration command in m/s² at time ``t`` in s."""
         p, v = self.validate_state(p, v)
-        e = v - self.path.velocity(t)
+        cdot = self.path.velocity(t)
+        e = v - cdot
         # T13c / D012: the obstacle block of D acts on v (static obstacles); attraction and
         # pair blocks act on e (pair terms only see v_i − v_j, equal for v and e).
         v_obs = v if self.obstacle_damping == "absolute" else None
-        terms = self.base.components(p, e, slots=self.slots_at(t), v_obstacle=v_obs)
+        slots = self.slots_at(t)
+        terms = self.base.components(p, e, slots=slots, v_obstacle=v_obs)
         c = self.config
         # T13e / D014: ω × v (absolute) or ω × e (relative, Remark 2); ω is the same.
-        gyro = terms.gyroscopic if self.gyro_frame == "relative" else _cross(terms.omega, v)
+        omega = terms.omega
+        if math.isfinite(self.gyro_cap):
+            omega = omega * _norm_scale(omega, self.gyro_cap)
+        gyro = terms.gyroscopic if self.gyro_frame == "relative" else _cross(omega, v)
         # Remark 2, main.tex, with D e -> k_a e + [Q]_+ v + D_pair e (T13c; differs from paper)
-        return self.path.acceleration(t) + terms.force - c.kd * e - c.kr * terms.damping + gyro
+        cddot = self.path.acceleration(t)
+        command = cddot + terms.force - c.kd * e - c.kr * terms.damping + gyro
+        if math.isfinite(self.push_cap):
+            # T13h: replace only T_i, obtaining H_a cdot from the exact attraction Hessian.
+            track = p - slots
+            track2 = np.einsum("ij,ij->i", track, track)
+            _, attraction, h_cdot = _capped_attraction(
+                track, track2, np.broadcast_to(cdot, p.shape), c
+            )
+            push = cddot + attraction + c.kd * cdot + c.kr * h_cdot
+            command += (_norm_scale(push, self.push_cap) - 1.0) * push
+        return command
