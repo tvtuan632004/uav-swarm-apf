@@ -14,11 +14,11 @@ from typing import Any
 
 import yaml
 
-from uavapf.baselines import HOCBFConfig, KhatibConfig
+from uavapf.baselines import HOCBFConfig, KhatibConfig, OlfatiSaberConfig
 from uavapf.control import PRESETS, APFConfig, law_preset
 from uavapf.scenarios.generate import FORMATIONS, SCENARIOS, VARIANTS
 
-METHODS = ("apf", "b1", "b4")
+METHODS = ("apf", "b1", "b2", "b4")  # T14: b2 added; the order of apf, b1, b4 is unchanged
 FINAL_SEED = 1000  # seeds >= 1000 are reserved for the main experiment (--final)
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*")
 _FIXED = ("d_min",)  # scenario collision distance, shared with the collision metric
@@ -29,7 +29,7 @@ _LAW_CHOICES = {
     "gyro_frame": ("relative", "absolute"),
     "saturation_cap": ("none", "auto"),
 }
-_DATACLASS = {"apf": APFConfig, "b1": KhatibConfig, "b4": HOCBFConfig}
+_DATACLASS = {"apf": APFConfig, "b1": KhatibConfig, "b2": OlfatiSaberConfig, "b4": HOCBFConfig}
 
 
 class ExperimentError(ValueError):

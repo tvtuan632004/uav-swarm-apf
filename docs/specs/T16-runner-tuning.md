@@ -21,7 +21,7 @@ search_digest: 8b8a28408654700f  # optional; written by make_tuning.py (T16a, §
 seeds: {first: 0, last: 15}  # inclusive, 0 <= first <= last
 configs:
   - name: proposed           # same pattern, unique
-    method: apf              # apf | b1 | b4
+    method: apf              # apf | b1 | b2 | b4 (b2: T14)
     base: proposed           # apf: defaults | any key of control.PRESETS; b1, b4: defaults
     params: {eta: 0.5}       # overrides, optional
 cells:
@@ -43,6 +43,7 @@ cells:
     "defaults" is `APFConfig()` with obstacle damping "absolute" and gyro "relative" (the
     pilot defaults). A preset base uses `LawPreset.config` and `LawPreset.tracking_options`.
   - b1: every `KhatibConfig` field.
+  - b2: every `OlfatiSaberConfig` field (T14, base "defaults" only).
   - b4: every `HOCBFConfig` field.
 - `d_min` cannot be overridden. It is the scenario's collision distance (0.5 m), used by
   both the controller and the collision metric, as in the pilot.

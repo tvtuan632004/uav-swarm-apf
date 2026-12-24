@@ -23,7 +23,14 @@ from typing import Any
 import numpy as np
 
 import uavapf
-from uavapf.baselines import HOCBFConfig, HOCBFController, KhatibConfig, KhatibController
+from uavapf.baselines import (
+    HOCBFConfig,
+    HOCBFController,
+    KhatibConfig,
+    KhatibController,
+    OlfatiSaberConfig,
+    OlfatiSaberController,
+)
 from uavapf.control import APFController, StallReset, TrackingController, safe_push_cap
 from uavapf.experiments.spec import FINAL_SEED, Cell, Experiment, RunConfig
 from uavapf.metrics import (
@@ -172,6 +179,10 @@ def simulate_job(job: Job) -> dict[str, Any]:
     elif method == "b4":  # D017: centralised HOCBF-QP, no reset
         b4 = HOCBFConfig(**(p | {"d_min": d_min}))
         ctrl = HOCBFController(scn.slots, scn.obstacles, b4, scn.reference, a_max=cell.a_max)
+        reset = None
+    elif method == "b2":  # T14 / D023: Olfati-Saber Algorithm 3 on assigned slots, no reset
+        b2 = OlfatiSaberConfig(**p)
+        ctrl = OlfatiSaberController(scn.slots, scn.obstacles, b2, path=scn.reference)
         reset = None
     else:  # b1
         ctrl = KhatibController(scn.slots, scn.obstacles, KhatibConfig(**p), path=scn.reference)

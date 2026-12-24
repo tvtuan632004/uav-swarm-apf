@@ -81,7 +81,7 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T15a | Baseline B4: HOCBF-QP tập trung (OSQP), tùy chọn braking và k_p (D017) | Claude | Claude | Codex | Hàng ràng buộc khớp sai phân; không va chạm khi đối đầu; pilot 76 lượt | 🔶 chờ Codex review |
 | T16 | Runner thực nghiệm (YAML, chạy tiếp, lưu config, hash, commit), sinh giai đoạn tinh chỉnh cùng ngân sách (D018), báo cáo Wilson/McNemar/Holm/bootstrap | Claude | Claude | Codex | Dòng giống pilot; ngắt rồi chạy tiếp ra cùng kết quả; thử 48 lượt khớp | 🔶 chờ Codex review |
 | T13h | push_cap và điều kiện an toàn khi bão hòa (sau T16) | Claude | Claude | Codex | Điều kiện có chứng minh; pilot 128 lượt | ⬜ đã có prompt, dùng D019 |
-| T14 | Baseline B2 Olfati-Saber | Claude | Codex | Claude | Tái hiện lưới α như bài gốc | ⬜ |
+| T14 | Baseline B2 Olfati-Saber (D023), `search-b2.yaml` | Claude | Claude (người dùng cho phép) | Codex | Tái hiện lưới α như bài gốc; 6 lượt tham chiếu khớp | 🔶 code xong, chờ người dùng chạy tinh chỉnh B2 và Codex review |
 | T15 | B3 (Hessian đầy đủ), B5 (ORCA); B4 đã tách thành T15a | Claude | Codex | Claude | Cả hai chạy trên S1–S5 không lỗi | ⬜ |
 | T17 | S4 "closed", cột S4 qua/vòng/không qua, `search2.yaml` (vòng tinh chỉnh 2, cuối; D020); người dùng chạy vòng 1 (xong) và vòng 2, chọn cấu hình cuối | Claude | Claude (code); người dùng chạy | Codex | Thử 48 lượt khớp; `configs/final.yaml` sau vòng 2 | 🔶 code xong, chờ vòng 2 và Codex review |
 | T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | ⬜ |

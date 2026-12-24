@@ -2,6 +2,26 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-24 · D023 (ACCEPTED) · Baseline B2: Olfati-Saber flocking on assigned slots
+
+[T14](specs/T14-b2-olfati-saber.md): `baselines.OlfatiSaberController` is Algorithm 3 of
+Olfati-Saber (IEEE TAC 2006). It keeps the source constants: ε 0.1, a = b = 5, h_α 0.2,
+h_β 0.9, r = 1.2 d and c2 = 2√c1. Four adaptations: (a) each agent tracks its own moving slot,
+u^γ = c̈ − c1^γ σ1(q − p_i*) − c2^γ (p − ċ), instead of one common γ-agent; (b) d is the
+smallest distance between two final slots, so the formation is an equilibrium of the α term,
+and a slot pair in (d, 1.2 d] is an error; (c) infinite vertical cylinders use the sphere
+β-agent in the horizontal plane and keep z and p_z; (d) the obstacle distance is clamped at
+1 mm, so the β term stays finite and points outward inside an obstacle (D005). No reset and
+no gyro. Tuned fields: c1_alpha, c1_beta, c1_gamma and d_obs (defaults 2, 50, 2, 0.6 m).
+
+B2 is tuned alone with [`search-b2.yaml`](../configs/tuning/search-b2.yaml). It uses the same
+budget, Sobol seed, cells and seeds as round two (`search2.yaml`). apf-13, apf-13-cap, b1-48
+and b4-17 stay frozen (D021, D022). Disclose that B2 was tuned after the other methods were
+frozen, and that its validation seeds 300–331 were already used for them. The d_obs range came
+from a development scan on seeds 32–33: 0 of 144 runs succeeded with d_obs 1–4 m, and 26 of
+144 with 0.5–1.5 m. The source's d′ = 0.6 d (1.2 m here) is not used. The code reproduced the
+user's six prototype runs on seeds 32–33 (T14 §7).
+
 ## 2026-12-24 · D022 (ACCEPTED) · Capped tracking becomes the paper method
 
 The user made this decision before any run at seed ≥ 1000. The paper method is

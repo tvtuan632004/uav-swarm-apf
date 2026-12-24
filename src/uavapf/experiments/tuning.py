@@ -116,7 +116,7 @@ def parse_search(data: Any) -> Search:
     if not isinstance(data["methods"], Mapping) or not data["methods"]:
         raise ExperimentError("search: methods must be a non-empty mapping")
     spaces = []
-    for method in METHODS:  # fixed order apf, b1, b4
+    for method in METHODS:  # fixed order apf, b1, b2, b4
         if method not in data["methods"]:
             continue
         item = data["methods"][method]
@@ -218,7 +218,7 @@ def rank_stage(exp: Experiment, rows: Sequence[Mapping[str, Any]]) -> list[dict[
     """Score every config of a finished stage; raises ValueError if any row is missing or
     if a (config, cell, seed) has more than one row.
 
-    Order: method (apf, b1, b4), then higher score rounded to ``SCORE_DECIMALS`` decimals
+    Order: method (apf, b1, b2, b4), then higher score rounded to ``SCORE_DECIMALS`` decimals
     (equal results summed in another seed order are a tie, T16a), lower median formation
     error, earlier config in the stage file. ``rank`` is 1-based within the method.
     """

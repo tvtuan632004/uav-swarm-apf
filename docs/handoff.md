@@ -3,6 +3,75 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-24 · T14 · Claude → Người dùng, Codex (review)
+- Đã làm (người dùng cho phép Claude viết cả spec, test và code trong nhiệm vụ này):
+  - Viết spec `docs/specs/T14-b2-olfati-saber.md` trước. Công thức và hằng số đã kiểm trên
+    PDF bản công khai (Caltech CDS TR 2004-005): eqs. (8)–(11), (15), (24)–(27), (63)–(70),
+    Lemma 3 (73)–(74). Mục 8 của bài cho ε = 0,1, a = b = 5, h = 0,2/0,9, r = 1,2d và
+    c2 = 2√c1.
+  - `src/uavapf/baselines/olfati_saber.py`: Algorithm 3 với bốn điều chỉnh (a)–(d) đúng như
+    yêu cầu, ghi trong spec và docstring. Có các hàm thuần `alpha_term`, `beta_term`,
+    `gamma_term`, `beta_agents` và `lattice_distance`. `OlfatiSaberConfig` có c1_alpha 2,
+    c1_beta 50, c1_gamma 2 và d_obs 0,6 m. Không có reset hay gyro.
+  - Đăng ký `b2` trong `spec.py` (METHODS = apf, b1, b2, b4; base chỉ "defaults") và trong
+    `runner.py` (không reset). Mã băm của b2 mặc định là `db159baa6d77bd6c`.
+  - Đã so mã băm trước và sau thay đổi, cho mọi config trong `configs/experiments/*.yaml`,
+    cùng digest và file stage 1 của `search.yaml` và `search2.yaml`. Tất cả giống hệt từng
+    byte. Ba mã băm đã chốt không đổi: apf-13 `c85adca1ad9f0842`, b1-48 `19de63396dc55949`,
+    b4-17 `74667b54203b58f9`. Mã băm mặc định của apf, b1 và b4 cũng không đổi, và test T14
+    ghim cả hai nhóm. Không sửa `main-*.yaml`.
+  - Thêm `configs/tuning/search-b2.yaml` (tên `tuning-b2`) và
+    `configs/experiments/t14-reproduction.yaml`.
+  - D023 (ACCEPTED). Thêm dòng b2 vào spec T16 §1 và cập nhật dòng T14 trong `plan.md`.
+- Tái hiện 6 lượt tham chiếu: seed 32–33, `--allow-dirty`, thư mục kết quả tạm ngoài repo.
+  Cả 6 lượt đều khớp.
+
+  | Ô | seed 32 | seed 33 |
+  |---|---|---|
+  | S1-medium N10 | success, clearance 0,2529 m | success, 0,2103 m |
+  | S2 N5 | success, 0,4469 m | success, 0,4573 m |
+  | S4-closed N5 rg | timeout, arrived 0,6 | timeout, arrived 0,6 |
+
+- Kiểm tra hàm dựng trên S1–S5, các đội hình line/wedge/grid, N ∈ {2, 5, 10, 20}, seed 0–2,
+  cả hình học cố định và ngẫu nhiên. Không ca nào bị từ chối vì có cặp slot trong
+  (d, 1,2d]. d = 2 m ở mọi ca, trừ S5 swap/groups (khoảng cách vòng hoặc nhóm lớn hơn).
+- Chạy thử stage 1 ở chế độ dry run: 64 config × 8 ô × 4 seed = 2048 lượt, không ghi dòng nào.
+  Mỗi lượt mất khoảng 4–7 s, nên stage 1 cần khoảng 10–15 phút với 16 worker (ước lượng).
+- Phát hiện khi viết test: nếu chỉ có số hạng α, hai agent bắt đầu cách nhau ≤ 1,7 m bị đẩy
+  ra ngoài r = 2,4 m và không quay lại. Ngoài r, giảm chấn đồng thuận bằng 0; đây là hiện
+  tượng phân mảnh của Algorithm 1 trong bài gốc. Vì vậy test dùng điểm xuất phát 1,8; 2,2 và
+  2,39 m, và có thêm một test ghi lại hành vi này. Trong B2, số hạng γ giữ mỗi agent ở slot.
+- Sửa test cũ (người dùng cho phép trực tiếp trong chat, chỉ một dòng):
+  `tests/test_t16_runner.py::test_invalid_files_rejected` có ca
+  `{"configs": [{"name": "a", "method": "b2"}]}`. Ca này khẳng định "b2" là phương pháp
+  không hợp lệ, nên sẽ hỏng khi đăng ký B2 (lượt chạy đầy đủ trước khi sửa: 1 failed,
+  758 passed, chỉ ca này). Claude dừng lại và nêu tên test trước khi sửa. Theo lựa chọn của
+  người dùng, chỉ đổi `"b2"` thành `"not_a_method"`, một tên sẽ không bao giờ được đăng ký.
+  Phép khẳng định và mọi ca khác giữ nguyên.
+- Kiểm thử: 759/759 đạt, gồm 697 test cũ và 62 test T14 trong
+  `tests/test_t14_b2_olfati_saber.py`. Lệnh: `uv run --no-sync pytest -q -p no:cacheprovider
+  --basetemp .pytest_tmp/codex/t14-full2`, với `UV_PROJECT_ENVIRONMENT=.venv-codex`.
+  `ruff check .` sạch; `ruff format --check .`: 102 file đã định dạng.
+- Còn mở:
+  - `.venv` của người dùng thiếu `osqp` (chưa sync). Claude chạy mọi lệnh bằng `.venv-codex`
+    và không đụng `.venv`. `scripts\setup.cmd` sẽ sync lại.
+  - Codex cần review T14 (lực, dấu, điều chỉnh (a)–(d)).
+- Tiếp theo (người dùng): chạy tinh chỉnh B2 từ cây **sạch**, cả ba giai đoạn ở cùng một commit.
+  ```
+  $env:UAVAPF_RESULTS = "D:\UAV-results"   # thư mục ngoài repo
+  # Giai đoạn 1: 64 config × 8 ô × 4 seed = 2048 lượt
+  uv run python scripts/make_tuning.py configs/tuning/search-b2.yaml --stage 1
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning-b2\stage1.yaml" --workers 16
+  # Giai đoạn 2: 8 config × 8 ô × 12 seed = 768 lượt
+  uv run python scripts/make_tuning.py configs/tuning/search-b2.yaml --stage 2
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning-b2\stage2.yaml" --workers 16
+  # Kiểm định: tốt nhất + b2-00 × 9 ô × 32 seed (288 lượt mỗi config)
+  uv run python scripts/make_tuning.py configs/tuning/search-b2.yaml --stage validation
+  uv run python scripts/run_experiment.py "$env:UAVAPF_RESULTS\tuning\tuning-b2\validation.yaml" --workers 16
+  ```
+  Sau đó cập nhật các tệp `main-*.yaml` cùng B2 trong một lần (D022), trước lượt đầu tiên
+  dùng seed ≥ 1000.
+
 ## 2026-12-24 · T13h · Codex → Người dùng
 - Đã làm: viết đặc tả T13h trước, thêm giới hạn tùy chọn cho tracking và
   `saturation_cap: auto` trong runner. Ba mã băm đã chốt và toàn bộ mã băm của

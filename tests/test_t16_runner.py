@@ -134,7 +134,7 @@ def test_full_params_and_hash():
         {"configs": [{"name": "a", "method": "apf", "params": {"eta": True}}]},
         {"configs": [{"name": "a", "method": "apf", "params": {"rho0": 0.4}}]},
         {"configs": [{"name": "a", "method": "b4", "base": "proposed"}]},
-        {"configs": [{"name": "a", "method": "b2"}]},
+        {"configs": [{"name": "a", "method": "not_a_method"}]},
         {"configs": [{"name": "a", "method": "apf"}, {"name": "a", "method": "b1"}]},
         {"configs": [{"name": "a b", "method": "apf"}]},
         {"cells": [FAST | {"colour": "red"}]},

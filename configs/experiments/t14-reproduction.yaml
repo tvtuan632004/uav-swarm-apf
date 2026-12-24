@@ -1,0 +1,11 @@
+# T14 §7: the six reference runs of the user's scratch B2 prototype (wedge, a_max 5, seeds 32-33).
+name: t14-reproduction
+seeds: {first: 32, last: 33}
+configs:
+  - name: b2-ref
+    method: b2
+    params: {c1_alpha: 2.096, c1_beta: 49.989, c1_gamma: 1.603, d_obs: 0.534}
+cells:
+  - {scenario: S1, variant: medium, n: 10, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S2, n: 5, formation: wedge, a_max: 5, random_geometry: false}
+  - {scenario: S4, variant: closed, n: 5, formation: wedge, a_max: 5, random_geometry: true}
