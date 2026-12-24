@@ -3,6 +3,106 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-24 · T19 · Claude → Người dùng, Codex (review)
+- Đã làm (người dùng cho phép Claude viết spec, test và config trong nhiệm vụ này):
+  - Viết spec `docs/specs/T19-final-main-files.md` trước.
+  - Cập nhật năm tệp `main-*.yaml`. Seed 1000–1099 và các ô giữ nguyên.
+
+    | Tệp | Config, theo thứ tự | Lượt |
+    |---|---|---:|
+    | main-core | apf-13-cap, apf-13, b1-48, b2-28, b4-17 | 4500 |
+    | main-amax | cùng năm config | 4000 |
+    | main-scale | cùng năm config | 2000 |
+    | main-ablation | apf-13-cap, apf-13, sáu biến thể cũ của apf-13, apf-13-cap-no-gyro, apf-13-cap-no-hessian-damping | 5000 |
+    | main-unsat | apf-13 (tham số không đổi) | 500 |
+    | Tổng | | 16000 |
+
+  - Mô tả của main-unsat ghi rằng giới hạn tắt khi a_max không giới hạn, nên tệp này phủ cả
+    apf-13 và apf-13-cap. Test T19 kiểm điều này trên controller mà runner dựng ở cả năm ô.
+  - Mã băm khớp với số người dùng đưa: apf-13-cap `69716de551560b20`, b2-28
+    `4129e57011f9bfcb`, apf-13-cap-no-gyro `45040d3bc0ebe958`,
+    apf-13-cap-no-hessian-damping `b28064149e87ccc3`. Ba mã băm cũ không đổi (apf-13
+    `c85adca1ad9f0842`, b1-48 `19de63396dc55949`, b4-17 `74667b54203b58f9`), và mã băm của sáu
+    biến thể cũ cũng vậy. Digest của main-unsat, t16-trial, t17-trial, search và search2
+    không đổi.
+  - D024 (ACCEPTED): bộ phương pháp, tệp và số lượt cuối; kết quả tinh chỉnh B2; phép thử
+    chính như D022; hai ý từ review mã. Cập nhật `plan.md`: thêm dòng T19 này; việc viết
+    Results đổi tên thành T21.
+  - Không sửa file nào trong `src/`.
+- Sửa test cũ:
+  - Được phép theo đề bài: tên, số lượt và snapshot mã băm của các tệp main trong
+    `test_t18_freeze_report.py` và `test_t13h_saturation_cap.py`.
+  - Ngoài phạm vi đó, Claude dừng lại và nêu tên trước khi sửa. Người dùng duyệt cả ba trong
+    chat:
+    1. `test_t13h_saturation_cap.py`: `CORE.configs[0]` (dòng 18–21 và 133) nay là apf-13-cap
+       nên cả file lỗi khi import. Đổi thành chọn config tên "apf-13". Không đổi phép khẳng
+       định nào; ruff format gộp dòng `FROZEN` thành một dòng.
+    2. `test_t14_b2_olfati_saber.py::test_existing_hashes_unchanged`: snapshot mã băm của
+       main-core thêm apf-13-cap và b2-28.
+    3. `test_t18_freeze_report.py::test_ablation_changes_exactly_one_option`: so mỗi biến thể
+       với config cha của nó (apf-13-cap-<x> với apf-13-cap, còn lại với apf-13).
+- Test mới `tests/test_t19_final_main_files.py` (26 ca), kiểm:
+  - thứ tự config, danh sách ô, số lượt và tổng 16000;
+  - bảy mã băm trong mọi tệp;
+  - năm phương pháp chính có tham số và mã băm giống nhau ở mọi tệp chứa chúng;
+  - b2-28 nằm trong miền tìm kiếm;
+  - mỗi biến thể khác config cha đúng một tham số;
+  - khóa (config, ô, seed) không trùng trong mỗi tệp (chỉ lập kế hoạch, không chạy);
+  - giới hạn tắt ở a_max vô hạn.
+- Chạy thử: bản sao đổi tên của năm tệp, chỉ seed 33, `--allow-dirty`, 16 worker, thư mục kết
+  quả tạm ngoài repo; không commit. Đủ 160 lượt, 0 dòng lỗi. Mỗi ô là thành công / va chạm /
+  hết thời gian.
+
+  | Config | core (9 ô) | amax (8) | scale (4) | ablation (5) | unsat (5) |
+  |---|---:|---:|---:|---:|---:|
+  | apf-13-cap | 6/0/3 | 8/0/0 | 3/0/1 | 5/0/0 | – |
+  | apf-13 | 6/0/3 | 6/0/2 | 3/0/1 | 5/0/0 | 4/0/1 |
+  | b1-48 | 4/1/4 | 3/4/1 | 2/1/1 | – | – |
+  | b2-28 | 5/0/4 | 2/4/2 | 2/0/2 | – | – |
+  | b4-17 | 7/0/2 | 6/0/2 | 3/0/1 | – | – |
+
+  Các biến thể trong main-ablation: no-gyro 5/0/0, relative-gyro 1/2/2, uncapped-goal 2/1/2,
+  uncapped-attraction 5/0/0, relative-obstacle-damping 1/4/0, no-hessian-damping 5/0/0,
+  cap-no-gyro 5/0/0, cap-no-hessian-damping 5/0/0.
+
+  | Tệp | Tổng | Lượt chậm nhất (s) | Tổng thời gian × 100 / 16 (h) |
+  |---|---:|---|---:|
+  | main-core | 28/1/16 | 17,33 (b4-17, S4-closed N10) | 0,59 |
+  | main-ablation | 39/7/4 | 11,82 (apf-13-uncapped-goal, S1 N10 a5) | 0,55 |
+  | main-amax | 25/8/7 | 11,86 (b4-17, S4-closed N5 a2) | 0,45 |
+  | main-scale | 13/1/6 | 30,90 (b4-17, S4-closed N20) | 0,42 |
+  | main-unsat | 4/0/1 | 7,51 (apf-13, S1 N5) | 0,05 |
+
+  - B4: slack lớn nhất 0,000969, 0 lần bộ giải thất bại hoặc không chính xác (21 lượt).
+  - Không lượt thành công nào kết thúc với agent ngoài slot (số đếm của D024 là 0).
+- Ước lượng: tổng thời gian ở seed 33 nhân 100 là 32,9 giờ-worker, tức khoảng 2,1 giờ với 16
+  worker. Thời gian đo khi 16 worker chạy song song trên máy 32 luồng. Lượt hết thời gian chạy
+  lâu nhất, nên tùy tỉ lệ timeout mà lượt chính có thể mất khoảng 2–3 giờ.
+- Dry run `--dry-run --final` trên năm tệp thật, cây sạch ở `c66771f`, thư mục kết quả tạm
+  rỗng: 4500 + 5000 + 4000 + 2000 + 500 = 16000 lượt, 0 dòng đã lưu, không ghi file nào.
+  Commit ghi mục handoff này không đổi config.
+- Kiểm thử: 785/785 đạt (759 cũ + 26 mới). Lệnh: `uv run --no-sync pytest -q
+  -p no:cacheprovider --basetemp .pytest_tmp/codex/t19-full`, với
+  `UV_PROJECT_ENVIRONMENT=.venv-codex`. `ruff check .` sạch; `ruff format --check .`: 104 file
+  đã định dạng.
+- Còn mở:
+  - Ghi nhận ở seed 33: b2-28 có 4 va chạm trên 8 lượt ở a_max 2 và 3. Mọi phương pháp đều chỉ
+    được tinh chỉnh ở a_max 5. Không đổi gì, theo D024.
+  - Codex cần review T14 và T19.
+- Tiếp theo (người dùng): chạy `scripts\setup.cmd` (sync `.venv`, gồm `osqp`). Sau đó chạy năm
+  tệp chính đúng một lần, cùng một commit, từ cây **sạch** và không sửa gì giữa chừng:
+  ```
+  $env:UAVAPF_RESULTS = "D:\UAV-results"   # thư mục ngoài repo
+  foreach ($f in "main-core", "main-ablation", "main-amax", "main-scale", "main-unsat") {
+      uv run python scripts/run_experiment.py "configs\experiments\$f.yaml" --workers 16 --final
+  }
+  uv run python scripts/report_experiment.py "$env:UAVAPF_RESULTS\experiments\main-core.jsonl" `
+      --reference b4-17 --pool-config apf-13-cap --pool-cells S1-medium/N5/wedge/a5 `
+      S1-medium/N10/wedge/a5 S2/N5/wedge/a5 S2/N10/wedge/a5
+  ```
+  Nếu bị ngắt, chạy lại đúng lệnh đó để chạy tiếp. Báo cáo thêm số lượt thành công có
+  `arrived_fraction < 1` (D024).
+
 ## 2026-12-24 · T14 · Claude → Người dùng, Codex (review)
 - Đã làm (người dùng cho phép Claude viết cả spec, test và code trong nhiệm vụ này):
   - Viết spec `docs/specs/T14-b2-olfati-saber.md` trước. Công thức và hằng số đã kiểm trên
