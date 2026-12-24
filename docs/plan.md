@@ -81,11 +81,12 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T15a | Baseline B4: HOCBF-QP tập trung (OSQP), tùy chọn braking và k_p (D017) | Claude | Claude | Codex | Hàng ràng buộc khớp sai phân; không va chạm khi đối đầu; pilot 76 lượt | 🔶 chờ Codex review |
 | T16 | Runner thực nghiệm (YAML, chạy tiếp, lưu config, hash, commit), sinh giai đoạn tinh chỉnh cùng ngân sách (D018), báo cáo Wilson/McNemar/Holm/bootstrap | Claude | Claude | Codex | Dòng giống pilot; ngắt rồi chạy tiếp ra cùng kết quả; thử 48 lượt khớp | 🔶 chờ Codex review |
 | T13h | push_cap và điều kiện an toàn khi bão hòa (sau T16) | Claude | Claude | Codex | Điều kiện có chứng minh; pilot 128 lượt | ⬜ đã có prompt, dùng D019 |
-| T14 | Baseline B2 Olfati-Saber (D023), `search-b2.yaml` | Claude | Claude (người dùng cho phép) | Codex | Tái hiện lưới α như bài gốc; 6 lượt tham chiếu khớp | 🔶 code xong, chờ người dùng chạy tinh chỉnh B2 và Codex review |
+| T14 | Baseline B2 Olfati-Saber (D023), `search-b2.yaml` | Claude | Claude (người dùng cho phép) | Codex | Tái hiện lưới α như bài gốc; 6 lượt tham chiếu khớp | 🔶 tinh chỉnh xong (b2-28, D024), chờ Codex review |
 | T15 | B3 (Hessian đầy đủ), B5 (ORCA); B4 đã tách thành T15a | Claude | Codex | Claude | Cả hai chạy trên S1–S5 không lỗi | ⬜ |
 | T17 | S4 "closed", cột S4 qua/vòng/không qua, `search2.yaml` (vòng tinh chỉnh 2, cuối; D020); người dùng chạy vòng 1 (xong) và vòng 2, chọn cấu hình cuối | Claude | Claude (code); người dùng chạy | Codex | Thử 48 lượt khớp; `configs/final.yaml` sau vòng 2 | 🔶 code xong, chờ vòng 2 và Codex review |
-| T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | ⬜ |
-| T19 | Hình, bảng, Results trong `main.tex` | Claude | Codex xuất hình | Claude viết | Bài biên dịch với số thật | ⬜ |
+| T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | 🔶 tệp chính chốt ở D021, cập nhật cuối ở T19; chờ lượt chạy chính |
+| T19 | Cập nhật cuối 5 tệp `main-*.yaml`: thêm apf-13-cap, b2-28 và 2 ablation của apf-13-cap (D024) | Claude | Claude (người dùng cho phép) | Codex | 16000 lượt dự kiến, 7 mã băm; chạy thử 160 lượt seed 33 | 🔶 chờ người dùng chạy thực nghiệm chính |
+| T21 | Hình, bảng, Results trong `main.tex` (trước đây ghi là T19) | Claude | Codex xuất hình | Claude viết | Bài biên dịch với số thật | ⬜ |
 | T20 | ROS 2 + PX4 SITL (sau khi cài Ubuntu) | Claude | Codex | Claude | 5 UAV qua S1 trong Gazebo | ⬜ |
 
 ## 4. Lịch (tới mốc 31/1/2027) — đang đi trước khoảng 1,5 tuần
@@ -98,7 +99,7 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | 6 | 16–22/11 | T16 (Monte Carlo) | 500 lượt tái lập |
 | 7–8 | 23/11–6/12 | T17 (tinh chỉnh: vòng 1 xong, vòng 2 là vòng cuối) | `configs/final.yaml` |
 | 9–11 | 7–27/12 | T18 (thực nghiệm, ablation, quét a_max) | Bảng kết quả + CI 95% |
-| 12–13 | 28/12–10/1 | T19 (viết Results) | Bài biên dịch với số thật |
+| 12–13 | 28/12–10/1 | T21 (viết Results) | Bài biên dịch với số thật |
 | 14–16 | 11–31/1 | Vùng đệm, sửa theo góp ý thầy; mốc quyết định 31/1 | |
 | sau 1/2 | | T20 PX4 trên Ubuntu dual-boot | |
 

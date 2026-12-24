@@ -1,5 +1,5 @@
 name: main-unsat
-description: Unsaturated safety check for apf-13 (D021).
+description: Unsaturated safety check (D021, D024). The caps are off at unlimited a_max, so this file covers both apf-13 and apf-13-cap.
 seeds: {first: 1000, last: 1099}
 configs:
   - name: apf-13

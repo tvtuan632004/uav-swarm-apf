@@ -7,7 +7,13 @@ from uavapf.experiments import RunnerError, load_experiment, run_experiment
 from uavapf.experiments.report import cell_table, paired_table, pooled_comparison, write_report
 
 EXPERIMENTS = Path(__file__).resolve().parents[1] / "configs" / "experiments"
-HASHES = {"apf-13": "c85adca1ad9f0842", "b1-48": "19de63396dc55949", "b4-17": "74667b54203b58f9"}
+HASHES = {  # T19 (D024): apf-13-cap and b2-28 added
+    "apf-13-cap": "69716de551560b20",
+    "apf-13": "c85adca1ad9f0842",
+    "b1-48": "19de63396dc55949",
+    "b2-28": "4129e57011f9bfcb",
+    "b4-17": "74667b54203b58f9",
+}
 ABLATIONS = {
     "no-gyro": ("kg", 0),
     "relative-gyro": ("gyro_frame", "relative"),
@@ -15,16 +21,18 @@ ABLATIONS = {
     "uncapped-attraction": ("attraction_cap", math.inf),
     "relative-obstacle-damping": ("obstacle_damping", "relative"),
     "no-hessian-damping": ("kr", 0),
+    "cap-no-gyro": ("kg", 0),  # T19: variants of apf-13-cap
+    "cap-no-hessian-damping": ("kr", 0),
 }
 
 
 @pytest.mark.parametrize(
     ("name", "n_runs", "names"),
     [
-        ("main-core", 2700, set(HASHES)),
-        ("main-ablation", 3500, {"apf-13", *(f"apf-13-{k}" for k in ABLATIONS)}),
-        ("main-amax", 2400, set(HASHES)),
-        ("main-scale", 1200, set(HASHES)),
+        ("main-core", 4500, set(HASHES)),
+        ("main-ablation", 5000, {"apf-13", "apf-13-cap", *(f"apf-13-{k}" for k in ABLATIONS)}),
+        ("main-amax", 4000, set(HASHES)),
+        ("main-scale", 2000, set(HASHES)),
         ("main-unsat", 500, {"apf-13"}),
     ],
 )
@@ -46,10 +54,13 @@ def test_main_freeze(name, n_runs, names, tmp_path, monkeypatch):
 
 
 def test_ablation_changes_exactly_one_option():
-    candidate, *variants = load_experiment(EXPERIMENTS / "main-ablation.yaml").configs
-    assert candidate.name == "apf-13"
-    for variant in variants:
-        key, value = ABLATIONS[variant.name.removeprefix("apf-13-")]
+    # T19: the parent of apf-13-cap-<x> is apf-13-cap, of every other apf-13-<x> apf-13.
+    variants = {c.name: c for c in load_experiment(EXPERIMENTS / "main-ablation.yaml").configs}
+    parents = {name: variants.pop(name) for name in ("apf-13", "apf-13-cap")}
+    for variant in variants.values():
+        kind = variant.name.removeprefix("apf-13-")
+        candidate = parents["apf-13-cap" if kind.startswith("cap-") else "apf-13"]
+        key, value = ABLATIONS[kind]
         assert candidate.params_dict()[key] != value
         assert candidate.base == variant.base == "proposed"
         assert candidate.method == variant.method == "apf"

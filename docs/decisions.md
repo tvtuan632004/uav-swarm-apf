@@ -2,6 +2,45 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-24 · D024 (ACCEPTED) · Final main experiment: methods, files and counts
+
+[T19](specs/T19-final-main-files.md) is the last change to the main experiment. The methods
+are apf-13-cap (`69716de551560b20`, the paper method, D022), apf-13 (`c85adca1ad9f0842`, the
+no-cap ablation), b1-48 (`19de63396dc55949`), b2-28 (`4129e57011f9bfcb`) and b4-17
+(`74667b54203b58f9`). Seeds are 1000–1099, and the cells are those of D021.
+
+| File | Configurations | Runs |
+|---|---|---:|
+| main-core | apf-13-cap, apf-13, b1-48, b2-28, b4-17 | 4500 |
+| main-amax | the same five | 4000 |
+| main-scale | the same five | 2000 |
+| main-ablation | apf-13-cap, apf-13, the six apf-13 ablations of D021, apf-13-cap-no-gyro (kg 0, `45040d3bc0ebe958`), apf-13-cap-no-hessian-damping (kr 0, `b28064149e87ccc3`) | 5000 |
+| main-unsat | apf-13; the caps are off at unlimited a_max, so this also covers apf-13-cap | 500 |
+| Total | | 16000 |
+
+After the first run at a seed ≥ 1000, no method, parameter, scenario or criterion may change.
+All five files run once at the same commit.
+
+**B2 tuning.** b2-28 (base defaults) has c1_alpha 0.8136, c1_beta 258.8, c1_gamma 1.507
+and d_obs 0.4413 m. It was selected with `search-b2.yaml` at commit 2b211c3 and validated on
+seeds 300–331, 32 runs per cell. Successes: S1-medium N5/N10 32/31, S2 N5/N10 26/22,
+S3-line N10 32, and 0 in each of the four S4 open and closed cells; 143 of 288, with 1
+collision. c1_beta (range 3–300) and d_obs (range 0.4–2 m) lie close to the edges of their
+ranges. The ranges were not extended.
+
+**Analysis.** The primary test and the cost report are those of D022: apf-13-cap vs b4-17
+success in S4-closed N5 at a_max = 5 m/s² (raw two-sided exact McNemar p), with the pooled
+S1+S2 success difference and its seed-bootstrap 95% CI. Comparisons with B1, B2 and apf-13
+are secondary and Holm-adjusted within their table (D021).
+
+**From the code review.** Success is the first instant at which all agents are in their
+slots (within ε_p, before T_max, no collision), so a successful run can end with an agent
+outside its slot. 8 of 6044 earlier successful runs did, all B1 or B4. Report this count
+(rows with outcome success and arrived_fraction < 1) for the main run. B4 has fixed limits
+that are not tuned: a horizontal input octagon of 0.878 a_max, a vertical limit of
+0.3 a_max, braking at 0.85 a_max, and the 8 nearest obstacles. The review was done by the
+author of most of the code. The disclosures of D021–D023 still apply.
+
 ## 2026-12-24 · D023 (ACCEPTED) · Baseline B2: Olfati-Saber flocking on assigned slots
 
 [T14](specs/T14-b2-olfati-saber.md): `baselines.OlfatiSaberController` is Algorithm 3 of

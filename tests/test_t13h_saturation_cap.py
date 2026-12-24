@@ -16,9 +16,8 @@ from uavapf.sim import SimConfig, saturate_norm, simulate
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 CORE = load_experiment(CONFIGS / "experiments" / "main-core.yaml")
-FROZEN = APFConfig(
-    **{k: v for k, v in CORE.configs[0].params if k not in {"gyro_frame", "obstacle_damping"}}
-)
+APF13 = next(c for c in CORE.configs if c.name == "apf-13")  # T19: apf-13-cap is listed first
+FROZEN = APFConfig(**{k: v for k, v in APF13.params if k not in {"gyro_frame", "obstacle_damping"}})
 
 
 def constant_goal_factor(g, n, cap):
@@ -160,11 +159,13 @@ def test_default_and_compatibility_guards():
 
 def test_frozen_and_explicit_none_hashes():
     assert [c.hash for c in CORE.configs] == [
+        "69716de551560b20",
         "c85adca1ad9f0842",
         "19de63396dc55949",
+        "4129e57011f9bfcb",
         "74667b54203b58f9",
     ]
-    apf = CORE.configs[0]
+    apf = APF13
     overrides = dict(apf.overrides)
     off = make_config(apf.name, apf.method, apf.base, overrides | {"saturation_cap": "none"})
     auto = make_config(apf.name, apf.method, apf.base, overrides | {"saturation_cap": "auto"})
@@ -175,10 +176,10 @@ def test_frozen_and_explicit_none_hashes():
 @pytest.mark.parametrize(
     ("files", "expected"),
     [
-        ("main-ablation", "bcaac631e0b3cbeb547df0f68619efe5171ea565feec5784f75974517749172d"),
+        ("main-ablation", "0d3860026539569ce2c58330b347c16bdb5c021320c12da7a4493fbc8a65c953"),
         (
             "main-amax main-core main-scale",
-            "ace85a401406607df0595fd9ed2a15ef1f2bf4e9a093d986f8e1e20273d7f8a4",
+            "91a6b56f139d8a84b4de9a14d6421a1389000feec78e10b0b397c18695e70924",
         ),
         ("main-unsat", "20966e1c1ddff53e4dbf7820b19b814fc136742a263c3ba1f2fc5c367f34f97d"),
         ("t16-trial", "9d2d7e1d5731a56ba4dbc08c7c847d6d9df1981c050ceae8f16c39bca170b0da"),

@@ -556,8 +556,10 @@ def test_existing_hashes_unchanged():
     }
     core = load_experiment(ROOT / "configs" / "experiments" / "main-core.yaml")
     assert {c.name: c.hash for c in core.configs} == {
+        "apf-13-cap": "69716de551560b20",  # T19 (D024)
         "apf-13": "c85adca1ad9f0842",
         "b1-48": "19de63396dc55949",
+        "b2-28": "4129e57011f9bfcb",  # T19 (D024)
         "b4-17": "74667b54203b58f9",
     }
 
