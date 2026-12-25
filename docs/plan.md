@@ -84,10 +84,11 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T14 | Baseline B2 Olfati-Saber (D023), `search-b2.yaml` | Claude | Claude (người dùng cho phép) | Codex | Tái hiện lưới α như bài gốc; 6 lượt tham chiếu khớp | 🔶 tinh chỉnh xong (b2-28, D024), chờ Codex review |
 | T15 | B3 (Hessian đầy đủ), B5 (ORCA); B4 đã tách thành T15a | Claude | Codex | Claude | Cả hai chạy trên S1–S5 không lỗi | ⬜ |
 | T17 | S4 "closed", cột S4 qua/vòng/không qua, `search2.yaml` (vòng tinh chỉnh 2, cuối; D020); người dùng chạy vòng 1 (xong) và vòng 2, chọn cấu hình cuối | Claude | Claude (code); người dùng chạy | Codex | Thử 48 lượt khớp; `configs/final.yaml` sau vòng 2 | 🔶 code xong, chờ vòng 2 và Codex review |
-| T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | 🔶 tệp chính chốt ở D021, cập nhật cuối ở T19; chờ lượt chạy chính |
-| T19 | Cập nhật cuối 5 tệp `main-*.yaml`: thêm apf-13-cap, b2-28 và 2 ablation của apf-13-cap (D024) | Claude | Claude (người dùng cho phép) | Codex | 16000 lượt dự kiến, 7 mã băm; chạy thử 160 lượt seed 33 | 🔶 chờ người dùng chạy thực nghiệm chính |
-| T21 | Hình, bảng, Results trong `main.tex` (trước đây ghi là T19) | Claude | Codex xuất hình | Claude viết | Bài biên dịch với số thật | ⬜ |
-| T20 | ROS 2 + PX4 SITL (sau khi cài Ubuntu) | Claude | Codex | Claude | 5 UAV qua S1 trong Gazebo | ⬜ |
+| T18 | Thực nghiệm chính, ablation A1–A4, quét a_max (D006) | Claude | Codex chạy | Claude | Bảng kết quả CI 95% | ✅ lượt chạy chính xong 25/12 ở c7b4e17 (16000 lượt, D025) |
+| T19 | Cập nhật cuối 5 tệp `main-*.yaml`: thêm apf-13-cap, b2-28 và 2 ablation của apf-13-cap (D024) | Claude | Claude (người dùng cho phép) | Codex | 16000 lượt dự kiến, 7 mã băm; chạy thử 160 lượt seed 33 | ✅ đã chạy ở c7b4e17 (D025) |
+| T20 | Bảng và hình cho bài báo từ kết quả chính (`scripts/make_paper_results.py`, D025) | Claude | Claude (người dùng cho phép) | Codex | Số nghiệm thu khớp; chạy lại ra `.tex` giống từng byte | 🔶 chờ Codex review |
+| T21 | Viết Results trong `main.tex` từ bảng và hình của T20 (trước đây ghi là T19) | Claude | Codex review | Claude viết | Bài biên dịch với số thật | ⬜ |
+| T22 | ROS 2 + PX4 SITL (sau khi cài Ubuntu; trước đây ghi là T20) | Claude | Codex | Claude | 5 UAV qua S1 trong Gazebo | ⬜ |
 
 ## 4. Lịch (tới mốc 31/1/2027) — đang đi trước khoảng 1,5 tuần
 

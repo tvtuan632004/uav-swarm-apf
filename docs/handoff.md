@@ -3,6 +3,70 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-25 · T20 · Claude → Người dùng, Codex (review)
+- Lượt chạy chính (D024) đã xong đúng một lần ở `c7b4e17`, trong `C:\Setup\UAV-tuning`: từ
+  23:57 ngày 24/12 đến 02:09 ngày 25/12 (2 giờ 12 phút). Có 16000 dòng, cây sạch, 0 dòng lỗi.
+- Đã làm (người dùng cho phép Claude viết spec, script và test trong nhiệm vụ này):
+  - Viết spec `docs/specs/T20-paper-results.md` trước.
+  - `scripts/make_paper_results.py --results DIR --out paper`. Script kiểm tra trước, và nếu có
+    gì lệch thì dừng với mã thoát 1, không ghi file nào. Các điều kiện kiểm tra:
+    - số dòng 4500/5000/4000/2000/500, mọi dòng là JSON hợp lệ;
+    - commit `c7b4e17`, cây sạch;
+    - đúng các cặp (config, ô) của tệp YAML đã chốt, mỗi cặp có đủ seed 1000–1099;
+    - 13 mã băm đã chốt;
+    - không trùng (config, ô, seed) trong một tệp;
+    - 1000 dòng có mặt ở hai tệp giống hệt nhau, bỏ qua `experiment`, `wall_s` và
+      `call_ms_swarm`;
+    - mọi số nghiệm thu của spec §4.
+  - Bảng trong `paper/tables/`: `main`, `tests`, `amax`, `scale`, `ablation`, `secondary`.
+    Bảng dùng booktabs, `\footnotesize`, không màu. Mỗi ô là thành công/va chạm trên 100 lượt.
+  - Hình trong `paper/figures/`: `amax`, `ablation` và `trajectories`. Mỗi hình là PDF vector
+    rộng 3,5 in, chữ ≥ 7 pt, font STIX nhúng, màu Okabe–Ito, các phương pháp còn khác nhau
+    về marker và kiểu đường. Mỗi hình có một tệp `.tex` chứa float và chú thích.
+  - D025 (ACCEPTED): các con số, điều bài báo được và không được khẳng định, và những gì
+    phải công bố.
+  - `plan.md`: T20 là việc này; viết Results đổi thành T21; ROS 2 + PX4 đổi thành T22.
+  - Không sửa `src/`, config hay `paper/main.tex`. Không chạy thực nghiệm nào. Chỉ đọc các
+    tệp kết quả.
+- Số nghiệm thu: tất cả khớp. Chi tiết trong D025, tóm tắt:
+  - phép thử chính 88/100 so với 12/100, cặp lệch 76 và 0, p = 2,6e-23;
+  - chi phí S1+S2 373/400 so với 400/400, −6,75 điểm phần trăm, CI 95% [−9,25; −4,25];
+  - so sánh D021: 67 so với 12, cặp lệch 58 và 3;
+  - tổng ở các ô core, a_max 2 và a_max 3 khớp; ablation và jerk (2,80 so với 4,14, thấp hơn
+    ở 95/95 cặp) khớp;
+  - main-unsat 0 va chạm trên 500; Proposed 0 va chạm trên 2100 lượt khác nhau.
+- Ghi nhận thêm:
+  - CBF-QP thắng ở S4 mở nhờ đi vòng qua đầu tường: 103/500 UAV ở N5 và 252/1000 ở N10.
+    Ở S4-closed không UAV nào đi vòng.
+  - Có 9 lần bộ giải QP thất bại: 3 ở S4-closed N10 và 6 ở N20.
+  - Số lượt thành công kết thúc với agent ngoài slot (D024) là 3, đều là Khatib APF ở seed
+    1044, S2 N10.
+- Hình quỹ đạo dùng seed 32, seed phát triển thấp nhất ≥ 32 mà Proposed thành công còn CBF-QP
+  hết thời gian:
+  - Proposed: thành công, 5/5 UAV qua cửa. CBF-QP: hết thời gian, 4/5 qua cửa, một UAV kẹt dọc
+    tường.
+  - Seed 32 đạt ngay nên mỗi lần chạy script chỉ mô phỏng đúng 2 lượt này (qua `simulate_job`
+    của runner). Hai lượt này đã được mô phỏng lại 3 lần: một lần xem trước và hai lần chạy
+    kiểm tra.
+- Tất định: chạy hai lần trên kết quả thật, cả 12 tệp ra (gồm PDF) giống từng byte.
+- Đã xem cả ba hình bằng bản PNG.
+- Độ rộng bảng: ước lượng bằng metric Computer Modern 8 pt, mọi bảng ≤ 242 pt, trong khi cột
+  IEEE rộng 252 pt. Máy không có LaTeX nên chưa biên dịch thử.
+- Kiểm thử: 808/808 đạt (785 cũ + 23 mới trong `tests/test_t20_paper_results.py`, chỉ dùng
+  tệp tổng hợp). Lệnh: `uv run --no-sync pytest -q -p no:cacheprovider --basetemp
+  .pytest_tmp/codex/t20-full`, với `UV_PROJECT_ENVIRONMENT=.venv-codex`. `ruff check .` sạch;
+  `ruff format --check .`: 107 file đã định dạng.
+- Còn mở:
+  - `main.tex` chưa `\input` các bảng và hình (T21). booktabs và graphicx đã có sẵn trong
+    preamble.
+  - Chưa biên dịch LaTeX.
+  - Hình quỹ đạo còn một ít khoảng trắng trên và dưới. Muốn cắt bớt thì phải chạy lại script,
+    tức là mô phỏng lại 2 lượt seed 32.
+  - Codex cần review T14, T19 và T20.
+- Tiếp theo: tái tạo bảng và hình bằng lệnh
+  `uv run python scripts/make_paper_results.py --results C:\Setup\UAV-tuning-results\experiments --out paper`.
+  Sau đó viết Results (T21) theo D025.
+
 ## 2026-12-24 · T19 · Claude → Người dùng, Codex (review)
 - Đã làm (người dùng cho phép Claude viết spec, test và config trong nhiệm vụ này):
   - Viết spec `docs/specs/T19-final-main-files.md` trước.

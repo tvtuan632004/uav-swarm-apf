@@ -2,6 +2,56 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-25 · D025 (ACCEPTED) · Main results and what the paper may claim
+
+The main run of D024 finished once at commit c7b4e17: 16000 rows from a clean tree, no runner
+errors. [T20](specs/T20-paper-results.md): `scripts/make_paper_results.py` validates the five
+files and writes `paper/tables` and `paper/figures`; a second run gives identical bytes.
+Counts are success/collision; seeds 1000–1099; a_max 5 m/s² unless stated.
+
+- Primary (D022), S4-closed N5: Proposed 88/100 vs CBF-QP 12/100, discordant 76 and 0, raw
+  two-sided exact McNemar p = 2.6e-23.
+- Cost (D022), S1+S2 N5/N10: 373/400 vs 400/400, −6.75 percentage points, seed-bootstrap
+  95% CI −9.25 to −4.25.
+- Secondary (D021), S4-closed N5: Proposed w/o cap 67 vs CBF-QP 12, discordant 58 and 3
+  (p = 3.3e-14).
+- Core totals of 900: Proposed 661/0, Proposed w/o cap 611/0, CBF-QP 709/0, Flocking (b2-28)
+  449/3, Khatib APF (b1-48) 450/35.
+- Totals of 400, same order: a_max 2: 372/0, 293/61, 313/0, 97/268, 113/239;
+  a_max 3: 377/0, 348/8, 312/0, 168/113, 204/88.
+- Ablation, S1 N10 / S4-closed N5: relative obstacle damping 5/95 and 0/100;
+  apf-13-cap-no-gyro 98/0 and 44/0; apf-13-cap-no-hessian-damping 95/0 and 91/0 (Proposed:
+  97/0 and 88/0). RMS jerk in S1 N10 over the 95 pairs where both succeed: median 2.80 m/s³
+  with and 4.14 m/s³ without Hessian damping, lower with it in 95 of 95.
+- main-unsat: 0 collisions in 500. Proposed: 0 collisions in 2100 distinct runs.
+- Open S4: CBF-QP succeeds 100/100 (N5) and 97/100 (N10) by sending 103 of 500 and 252 of
+  1000 UAVs around the wall. No UAV of any method goes around in S4-closed, and the APF
+  methods never do.
+- D024 count: 3 successful runs ended with an agent outside its slot, all Khatib APF (S2 N10,
+  seed 1044, at a_max 2, 3 and 5).
+
+**The paper may claim:** in the closed narrow corridor with N5, Proposed succeeds far more
+often than every baseline at a_max 2, 3 and 5; Proposed had zero collisions in 2100 runs, and
+the uncapped law had zero at unlimited acceleration; the cap removes the collisions of the
+uncapped law at a_max 2 and 3 (61 and 8 of 400 to 0) and raises S4-closed success; obstacle
+damping needs the absolute velocity (relative velocity collides in 95/100 and 100/100 runs);
+Hessian damping lowers jerk.
+
+**The paper may not claim:** that Proposed is better than the CBF-QP in general (CBF-QP
+leads in S1 N10, S2 and the core totals); proven swarm safety under saturation (the T13h bound
+covers one obstacle with fixed h, D019); a general escape from local minima; a success gain
+from Hessian damping in the final method (95 vs 97 and 91 vs 88).
+
+**The paper must disclose:** criterion 3 of D020 failed (6.75 points behind CBF-QP in S1+S2,
+more than 5); with N10 and N20 every method fails in S4-closed (at most 6/100 at N10, 0 at
+N20), and the APF methods fail in open S4 N10 too; the open-S4 loophole and its history
+(found after round one, S4-closed added in T17, D020); the cap was added after tuning and
+after round two (D022); all methods were tuned only at a_max 5; B4 is a centralised QP that
+knows a_max, with fixed untuned limits (D024); B4 had 9 QP solver failures, all in
+S4-closed N10 (3) and N20 (6); B2 was tuned after the others were frozen (D023); the
+trajectory figure is illustrative, at development seed 32. The disclosures of D021–D024
+still apply.
+
 ## 2026-12-24 · D024 (ACCEPTED) · Final main experiment: methods, files and counts
 
 [T19](specs/T19-final-main-files.md) is the last change to the main experiment. The methods
