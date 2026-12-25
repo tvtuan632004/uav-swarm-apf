@@ -2,6 +2,37 @@
 
 3–5 lines per entry, newest on top.
 
+## 2026-12-25 · D026 · Controller timing and crossover clearance for the paper (T22)
+
+[T22](specs/T21-icuas-draft.md) adds two descriptive results to `paper/icuas2027.tex`. No
+swarm run and no new seed; the stored results were only read.
+
+- Crossover (`scripts/paper_margins.py`, spec T22.2): with constant h, the frozen apf-13 gains
+  and the reference at 1.5 m/s straight at an obstacle, relative obstacle damping
+  K_r‖ċ‖hφ″ exceeds the repulsion h|φ′| for ρ < ρ_c = 0.467724 m (paper: 0.4677) and for
+  ρ > 2.467166 m (thin layer below ρ0 = 2.723). In main-core, apf-13 in S1-medium N10 a5 has
+  88 of 100 runs with min_clearance < ρ_c (89 below 0.468 m, 90 below 0.47 m). Descriptive
+  and post hoc.
+- Timing (`scripts/bench_methods.py`, spec T22.3), 2026-12-25 23:01 +07, PC idle (total CPU
+  load 2–6% just before). Intel Core i9-14900K, Windows 11 (10.0.26300), CPython 3.12
+  (3.12.14), NumPy 2.5.3, SciPy 1.18.1, OSQP 1.1.3, one thread. Median / 95th percentile in ms
+  per whole-swarm call, 400 timed calls per method and N:
+
+| Method | N = 5 | N = 10 | N = 20 | N = 40 |
+|---|---|---|---|---|
+| Proposed (apf-13-cap) | 0.272 / 0.398 | 0.277 / 0.370 | 0.294 / 0.398 | 0.370 / 0.551 |
+| CBF-QP (b4-17) | 0.279 / 3.197 | 0.394 / 8.913 | 0.706 / 27.119 | 2.346 / 91.371 |
+| Flocking (b2-28) | 0.139 / 0.214 | 0.166 / 0.268 | 0.231 / 0.394 | 0.561 / 0.699 |
+| Khatib APF (b1-48) | 0.075 / 0.098 | 0.082 / 0.104 | 0.104 / 0.144 | 0.220 / 0.331 |
+
+  OSQP did not converge in 100, 68, 80 and 100 of the 400 CBF-QP calls at N = 5, 10, 20, 40
+  (status in the calls checked: maximum iterations reached, 4000);
+  these calls make its 95th percentile. The main runs had no solver failure
+  in S1 (D025), so these open-loop states are harder for the QP than closed-loop ones. An
+  earlier run of the same script gave every median within 0.02 ms. Rounded in the paper:
+  Proposed 0.27–0.37 ms, CBF-QP 0.28–2.35 ms, flocking at most 0.56 ms, Khatib APF at most
+  0.22 ms; CBF-QP 95th percentile 91 ms at N = 40; 68 to 100 of 400 calls not converged.
+
 ## 2026-12-25 · D025 (ACCEPTED) · Main results and what the paper may claim
 
 The main run of D024 finished once at commit c7b4e17: 16000 rows from a clean tree, no runner

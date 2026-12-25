@@ -98,11 +98,11 @@ CORE_CELLS = (
     "S1-medium/N10/wedge/a5",
     "S2/N5/wedge/a5",
     "S2/N10/wedge/a5",
+    "S3-line/N10/wedge/a5/rg",
     "S4/N5/wedge/a5/rg",
     "S4/N10/wedge/a5/rg",
     "S4-closed/N5/wedge/a5/rg",
     "S4-closed/N10/wedge/a5/rg",
-    "S3-line/N10/wedge/a5/rg",
 )
 AMAX_BASE = ("S1-medium/N5/wedge", "S1-medium/N10/wedge", "S2/N10/wedge", "S4-closed/N5/wedge")
 SCALE_CELLS = (

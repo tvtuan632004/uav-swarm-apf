@@ -32,6 +32,9 @@
 \newcommand{\bn}{\mathbf{n}}
 \newcommand{\bw}{\mathbf{w}}
 \newcommand{\bt}{\mathbf{t}}
+\newcommand{\br}{\mathbf{r}}
+\newcommand{\by}{\mathbf{y}}
+\newcommand{\bz}{\hat{\mathbf{z}}}
 \newcommand{\bd}{\mathbf{d}}
 \newcommand{\bT}{\mathbf{T}}
 \newcommand{\bI}{\mathbf{I}}
@@ -58,19 +61,20 @@ Formation Control of UAV Swarms}
 \maketitle
 
 \begin{abstract}
-Artificial potential fields (APFs) are cheap to evaluate and come with energy arguments,
-but these arguments must be redone when formation slots move among obstacles. We study
-a double-integrator UAV formation whose slots follow a moving reference centre. First,
-obstacle damping and the gyroscopic term must act on the absolute velocity: with the
-velocity relative to the slot the energy bound fails, and a variant with relative
-obstacle damping collided in 95 of 100 forest runs. Second, without input saturation,
-capped attraction gives an explicit energy bound that excludes collisions and yields a
-computable separation margin. Third, for bounded acceleration we compute a push cap from
-the gains and acceleration limit, with a braking bound for one obstacle. In a
-pre-specified, equal-budget comparison, the method succeeded in 88 of 100 runs through a
-closed narrow corridor with five UAVs, against 12 for a centralised CBF-QP filter. It
-trailed the CBF-QP by 6.75 percentage points in forest and near-obstacle-slot scenarios,
-and with ten or more UAVs no method passed the closed corridor in more than 6 of 100 runs.
+Artificial potential fields (APFs) are cheap to evaluate and come with energy arguments
+that must be redone when formation slots move among obstacles. We study a
+double-integrator UAV formation whose slots follow a moving reference centre. First,
+obstacle damping and the gyroscopic term should act on the absolute velocity: with the
+velocity relative to the slot our energy argument no longer applies, and a variant with
+relative obstacle damping collided, without retuning, in 95 of 100 forest runs. Second,
+without input saturation, capped attraction gives an explicit energy bound that excludes
+collisions and yields a computable separation margin. Third, for bounded acceleration, a
+push cap computed from the gains and acceleration limit yields a braking bound for one
+obstacle. In a pre-specified, equal-budget comparison, the method succeeded in 88 of 100
+runs through a closed narrow corridor with five UAVs, against 12 for a centralised CBF-QP
+filter. It trailed CBF-QP by 6.75 percentage points in forest and near-obstacle-slot
+scenarios, and with ten or more UAVs no method passed the closed corridor in more than 6 of
+100 runs.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -98,16 +102,17 @@ forces~\cite{chang2003gyro,sabattini2017gyro} and damping from the time derivati
 potential gradients~\cite{li2024lowosc,han2025time}. % TODO(Han)
 When the slots move, two questions
 arise that fixed goals do not raise. Each velocity-dependent term can use the absolute
-velocity or the velocity relative to the moving slot, and this choice decides whether an
-energy bound exists. Under acceleration saturation, a large tracking command can use up
+velocity or the velocity relative to the moving slot, and this choice decides whether our
+energy argument gives a bound. Under acceleration saturation, a large tracking command can
+use up
 the acceleration that the repulsion needs.
 
 We make four contributions:
 \begin{enumerate}
 \item[(C1)] For a formation that moves among static obstacles, obstacle damping and the
-gyroscopic term must use the absolute velocity. We show where the energy argument fails
-with the relative velocity, and an ablation in which relative obstacle damping collided in
-95 and 100 of 100 runs.
+gyroscopic term should use the absolute velocity. We show where our energy argument no
+longer applies with the relative velocity, and an ablation in which relative obstacle
+damping, without retuning, collided in 95 and 100 of 100 runs.
 \item[(C2)] An explicit energy bound for the moving formation without input saturation,
 with capped attraction. It excludes collisions and gives a separation margin that can be
 computed before a run (Proposition~\ref{prop:energy}).
@@ -165,7 +170,8 @@ cone~\cite{higham1988}, so it never injects energy. We test it as a means to low
 
 \emph{Flocking.} Olfati-Saber~\cite{olfati2006} gave flocking algorithms for second-order
 agents that combine a pairwise potential, velocity consensus, obstacle avoidance through
-virtual $\beta$-agents and navigational feedback, with an energy-based analysis. Our
+virtual agents on the obstacle boundaries and navigational feedback, with an energy-based
+analysis. Our
 flocking baseline adapts Algorithm~3 of~\cite{olfati2006} so that each agent tracks its own
 moving slot.
 
@@ -224,9 +230,11 @@ Its gradient $k_a\bx/q$ has norm below $F$, and its Hessian
 $\bH_a=(k_a/q)\bigl(\bI-\bx\bx^\top/(\ell^2q^2)\bigr)$ satisfies $0\prec\bH_a\preceq
 k_a\bI$. The obstacle term is
 \begin{equation}\label{eq:Ur}
-U_r=\sum_{i,k}\phi(\rho_{ik})\,h(g_i),\quad
-\phi(\rho)=\frac{\eta}{m}\Bigl(\frac1\rho-\frac1{\rho_0}\Bigr)^{m},\quad
+\begin{gathered}
+U_r=\sum_{i,k}\phi(\rho_{ik})\,h(g_i),\\
+\phi(\rho)=\frac{\eta}{m}\Bigl(\frac1\rho-\frac1{\rho_0}\Bigr)^{m},\qquad
 h(g)=\frac{g^n}{1+(g/R)^n},
+\end{gathered}
 \end{equation}
 with $\phi=0$ for $\rho>\rho_0$. Near the final slot $h\approx g^n$, so the repulsion and
 its pull towards the slot both vanish there and the slot stays an equilibrium, as
@@ -242,8 +250,8 @@ only for $\dmin<r\le d_s$. Then $U_p=\sum_{i<j}\psi_{ij}(r_{ij})$ and
 $U=\sum_iU_a(\bx_i)+U_r+U_p$.
 
 \emph{Damping.} Let $\bQ_{ik}=\nabla^2_{\bp_i}\bigl(\phi(\rho_{ik})h(g_i)\bigr)$, let
-$\bG_{ij}=\psi_{ij}''\hat\bx\hat\bx^\top+(\psi_{ij}'/r_{ij})(\bI-\hat\bx\hat\bx^\top)$ with
-$\hat\bx=(\bp_i-\bp_j)/r_{ij}$, and let $\pos{\cdot}$ set the negative eigenvalues of a
+$\bG_{ij}=\psi_{ij}''\hat\br\hat\br^\top+(\psi_{ij}'/r_{ij})(\bI-\hat\br\hat\br^\top)$ with
+$\hat\br=(\bp_i-\bp_j)/r_{ij}$, and let $\pos{\cdot}$ set the negative eigenvalues of a
 symmetric matrix to zero. The damping vector is
 \begin{equation}\label{eq:damping}
 \bd_i=\bH_a(\bx_i)\be_i+\sum_k\pos{\bQ_{ik}}\bv_i+\sum_{j\neq i}\pos{\bG_{ij}}(\bv_i-\bv_j).
@@ -253,18 +261,18 @@ $\bd_i$ is the time derivative of $\nabla_{\bp_i}U$, the damping
 of~\cite{li2024lowosc,han2025time}. % TODO(Han)
 The obstacle block multiplies the absolute velocity $\bv_i$, not $\be_i$.
 
-\emph{Gyroscopic term.} With the smoothstep $\beta(\rho)=s^2(3-2s)$,
-$s=\min\{1,\max\{0,(\rho_0-\rho)/(\rho_0-\rho_1)\}\}$,
+\emph{Gyroscopic term.} With the smoothstep $\beta(\rho)=\lambda^2(3-2\lambda)$,
+$\lambda=\min\{1,\max\{0,(\rho_0-\rho)/(\rho_0-\rho_1)\}\}$,
 \begin{equation}\label{eq:omega}
 \begin{aligned}
-\bom_i&=k_g\sum_k\beta(\rho_{ik})\bigl[(\bp_i^\star-\bp_i)\times\bn_{ik}+\mu\,\mathbf{e}_z\bigr],\\
+\bom_i&=k_g\sum_k\beta(\rho_{ik})\bigl[(\bp_i^\star-\bp_i)\times\bn_{ik}+\mu\,\bz\bigr],\\
 \bar\bom_i&=\bom_i\min\bigl\{1,\Omega/\norm{\bom_i}\bigr\},
 \end{aligned}
 \end{equation}
 with $\Omega=k_g(1+\mu)$, lengths in metres. The term $\bar\bom_i\times\bv_i$ is
 perpendicular to the absolute velocity. For a UAV that heads into an obstacle, the first
-part of $\bom_i$ turns it towards the goal side; the bias $\mu\,\mathbf{e}_z$ fixes the
-turning sense when the slot lies straight behind the obstacle.
+part of $\bom_i$ turns it towards the goal side; the bias $\mu\bz$ along the vertical unit
+vector $\bz$ fixes the turning sense when the slot lies straight behind the obstacle.
 
 \emph{Command and push cap.} The uncapped command is
 \begin{equation}\label{eq:command}
@@ -297,7 +305,7 @@ $\varepsilon_p$ from its moving slot for $T_s$, at least $\tau_d$ after its prev
 and with fewer than $K_{\max}$ resets, receives $\bv_i\leftarrow\bv_i+\Delta\hat\bt_i$.
 Here $\hat\bt_i$ is the direction of $\bom_i\times(-\bn_i)$ for the nearest obstacle when
 it lies within $\rho_0$ and the product is nonzero, and of
-$\mathbf{e}_z\times(\bp_i^\star-\bp_i)$ otherwise. The test runs once per integration
+$\bz\times(\bp_i^\star-\bp_i)$ otherwise. The test runs once per integration
 step. Table~\ref{tab:params} lists the frozen parameters.
 
 \begin{table}[t]
@@ -339,7 +347,7 @@ distances.
 \begin{proposition}[Energy bound]\label{prop:energy}
 Let $\amax=\infty$, so that both caps are off, $F<\infty$, no resets, admissible final
 slots and $\bp(0)\in\Free$, and consider the exact law~\eqref{eq:command}. Let
-$L(t)=\int_0^t\norm{\dot\bc}\,ds$ and
+$L(t)=\int_0^t\norm{\dot\bc(t')}\,dt'$ and
 \begin{equation}\label{eq:AF}
 A_F=\frac{N\bigl((K_d+K_rk_a)\bar v+\bar a\bigr)^2}{4K_d}.
 \end{equation}
@@ -366,8 +374,8 @@ act on $\bv_i-\bv_j=\be_i-\be_j$. Hence
 \end{multline}
 The last two sums are nonpositive. With $\bv_i^\top\be_i=\norm{\bv_i}^2-\bv_i^\top\dot\bc$,
 $\bH_a\succeq0$, $\norm{\bH_a}\le k_a$ and $\norm{\nabla U_a}<F$, UAV $i$ contributes at
-most $-K_ds^2+\bigl((K_d+K_rk_a)\bar v+\bar a\bigr)s+F\norm{\dot\bc}$ with
-$s=\norm{\bv_i}$, and the maximum over $s$ of the quadratic part is $A_F/N$. So
+most $-K_d\nu^2+\bigl((K_d+K_rk_a)\bar v+\bar a\bigr)\nu+F\norm{\dot\bc}$ with
+$\nu=\norm{\bv_i}$, and the maximum over $\nu$ of the quadratic part is $A_F/N$. So
 $\dot W\le A_F+NF\norm{\dot\bc}$, and integration gives the first bound in (i). For
 $t\ge T$, $\dot\bc=\ddot\bc=0$ and~\eqref{eq:Wdot} gives $\dot W\le0$.
 
@@ -399,13 +407,18 @@ bound is 0.042~m. The margins are small but positive.
 \emph{Why the absolute velocity.} With $\be_i$ in the obstacle block, \eqref{eq:Wdot} gains
 $K_r\sum_{i,k}\bv_i^\top\pos{\bQ_{ik}}\dot\bc$. Near an obstacle $\norm{\pos{\bQ_{ik}}}$
 grows like $\rho_{ik}^{-(m+2)}$ while $U_r$ grows like $\rho_{ik}^{-m}$, so $\dot W$ is no
-longer bounded by an affine function of $W$ and no bound like (i) follows. The same block
-acts on a UAV that waits in front of an obstacle: at $\bv_i=0$ it commands
+longer bounded by an affine function of $W$ and our argument for (i) no longer applies. The
+same block acts on a UAV that waits in front of an obstacle: at $\bv_i=0$ it commands
 $+K_r\pos{\bQ_{ik}}\dot\bc$, which points into the obstacle when the reference moves
 towards it and grows faster than the repulsion, which scales as $\rho_{ik}^{-(m+1)}$. With
 $\bom_i\times\be_i$ in place of $\bom_i\times\bv_i$, \eqref{eq:Wdot} gains
 $-\sum_i\bv_i^\top(\bom_i\times\dot\bc)$; since $\norm{\bom_i}$ grows with
-$\norm{\bx_i}$, this term grows with $W$ and the linear bound (i) is lost.
+$\norm{\bx_i}$, this term grows with $W$ and our argument for (i) again does not apply.
+
+\emph{Size of the effect.} Take a constant goal factor, the frozen gains and a reference
+that moves at 1.5~m/s straight towards the obstacle. At a waiting UAV the relative damping
+$K_r\norm{\dot\bc}h\phi''(\rho)$ then exceeds the repulsion $h|\phi'(\rho)|$ for
+$\rho<\rho_c=0.4677$~m, and also in a thin layer just inside $\rho_0$, where both are small.
 
 \emph{Braking bound.} Under saturation the command can be cut to $\amax$ while the tracking
 push points into an obstacle; the cap~\eqref{eq:cap} limits that push. Consider one UAV and
@@ -419,10 +432,10 @@ Hence $\pos{\bQ}=h\phi''\bn\bn^\top$, and \eqref{eq:capped} reads
 \bu=\bar\bT+M\bn-\bD\bv-K_rh\phi''\bn\bn^\top\bv+\bar\bom\times\bv,
 \end{equation}
 with $\norm{\bar\bT}\le S$, $M=-h\phi'(\rho)\ge0$, $\bD=K_d\bI+K_r\bH_a$ and
-$\norm{\bar\bom}\le\Omega$. Let $V=S/K_d$, $G=\Omega V$, $\rho^\ast=V^2/(\sqrt2\amax)$,
+$\norm{\bar\bom}\le\Omega$. Let $V=S/K_d$, $\Gamma=\Omega V$, $\rho^\ast=V^2/(\sqrt2\amax)$,
 and let $\rho^{\ast\ast}$ satisfy
 \begin{equation}\label{eq:rho2}
-M(\rho^{\ast\ast})=\max\bigl\{\sqrt2(S+G)+KV,\ S+G+K_rk_aV+\amax/\sqrt2\bigr\}.
+M(\rho^{\ast\ast})=\max\bigl\{\sqrt2(S+\Gamma)+KV,\ S+\Gamma+K_rk_aV+\amax/\sqrt2\bigr\}.
 \end{equation}
 
 \begin{proposition}[One obstacle]\label{prop:braking}
@@ -436,19 +449,19 @@ The applied acceleration is $\varsigma\bu$ with $\varsigma=\min\{1,\amax/\norm{\
 (a) While approaching ($\bn^\top\bv\le0$), the gyroscopic term does no work and the
 damping and repulsion do nonpositive work, so $\bv^\top\bu\le\norm{\bv}(S-K_d\norm{\bv})$
 and the speed cannot rise above $V$ during the passage. (b) Let $\bn^\top\bv\le0$,
-$\norm{\bv}\le V$, let $\bt\perp\bn$ be any unit vector and $\bw=\bn-\bt$, so
+$\norm{\bv}\le V$, let $\by\perp\bn$ be any unit vector and $\bw=\bn-\by$, so
 $\norm{\bw}=\sqrt2$ and $\bw^\top\bv\le\norm{\bv}$. The five terms of~\eqref{eq:single}
-contribute to $\bw^\top\bu$ at least $-\sqrt2S$, $M$, $-KV$, $0$ and $-\sqrt2G$. For the
+contribute to $\bw^\top\bu$ at least $-\sqrt2S$, $M$, $-KV$, $0$ and $-\sqrt2\Gamma$. For the
 third, $\bw^\top\bH_a\bv\le k_a\norm{\bv}$ follows from
-$\bH_a=(k_a/q)(\bI-\beta\mathbf{a}\mathbf{a}^\top)$, $\mathbf{a}=\bx/\norm{\bx}$,
-$\beta=1-q^{-2}\le2(q-1)$, and the smallest
-eigenvalue $(z-\sqrt2)/2$ of $(\bw\hat\bv^\top+\hat\bv\bw^\top)/2$ with
-$z=\bw^\top\hat\bv\le1$, which give
-$\bw^\top\bH_a\hat\bv\le(k_a/q)\bigl(1+\beta(\sqrt2-1)/2\bigr)\le k_a$. If
-$M\ge\sqrt2(S+G)+KV$, then $\bw^\top\bu\ge0$ for every $\bt$, so
+$\bH_a=(k_a/q)\bigl(\bI-\kappa\bx\bx^\top/\norm{\bx}^2\bigr)$,
+$\kappa=1-q^{-2}\le2(q-1)$, and the smallest
+eigenvalue $(\zeta-\sqrt2)/2$ of $(\bw\hat\bv^\top+\hat\bv\bw^\top)/2$ with
+$\zeta=\bw^\top\hat\bv\le1$, which give
+$\bw^\top\bH_a\hat\bv\le(k_a/q)\bigl(1+\kappa(\sqrt2-1)/2\bigr)\le k_a$. If
+$M\ge\sqrt2(S+\Gamma)+KV$, then $\bw^\top\bu\ge0$ for every $\by$, so
 $\bn^\top\bu\ge\norm{\bu}/\sqrt2$, and a saturated command gives
 $\bn^\top(\varsigma\bu)\ge\amax/\sqrt2$. An unsaturated command gives
-$\bn^\top\bu\ge M-S-G-K_rk_aV\ge\amax/\sqrt2$ if $M\ge S+G+K_rk_aV+\amax/\sqrt2$.
+$\bn^\top\bu\ge M-S-\Gamma-K_rk_aV\ge\amax/\sqrt2$ if $M\ge S+\Gamma+K_rk_aV+\amax/\sqrt2$.
 (c) $M$ decreases in $\rho$, so both conditions hold for $\rho\le\rho^{\ast\ast}$, and the
 convexity of $\rho$ gives $\ddot\rho=\bn^\top(\varsigma\bu)+\bv^\top\nabla^2\rho\,\bv
 \ge\amax/\sqrt2$ while approaching. With $\dot\rho=\bn^\top\bv$ and $|\dot\rho|\le V$ at
@@ -456,8 +469,8 @@ entry, $\dot\rho^2\le V^2-\sqrt2\amax(\rho^{\ast\ast}-\rho)$ until $\dot\rho=0$,
 $\rho\ge\rho^{\ast\ast}-V^2/(\sqrt2\amax)=\rho^{\ast\ast}-\rho^\ast$.
 \end{IEEEproof}
 
-With $h=R^n$, \eqref{eq:cap} gives $M(\rho^\ast)=2(S+G)+KV$, which exceeds both terms
-of~\eqref{eq:rho2} whenever $\amax/\sqrt2<2S+G$; hence $\rho^{\ast\ast}>\rho^\ast$. For the
+With $h=R^n$, \eqref{eq:cap} gives $M(\rho^\ast)=2(S+\Gamma)+KV$, which exceeds both terms
+of~\eqref{eq:rho2} whenever $\amax/\sqrt2<2S+\Gamma$; hence $\rho^{\ast\ast}>\rho^\ast$. For the
 frozen gains the guaranteed clearance $\rho^{\ast\ast}-\rho^\ast$ is 0.0275, 0.0265 and
 0.0253~m at $\amax=2$, 3 and 5~m/s$^2$.
 
@@ -470,8 +483,8 @@ safety proof for the swarm under saturation, which we test only in simulation.
 % =====================================================================
 \section{Evaluation Protocol}\label{sec:protocol}
 
-\emph{Simulation.} All runs integrate~\eqref{eq:model} with fixed-step fourth-order
-Runge--Kutta at $\Delta t=0.01$~s and evaluate the controller at every stage. A run is a
+\emph{Simulation.} All runs integrate~\eqref{eq:model} with fourth-order Runge--Kutta at
+a fixed step of 0.01~s and evaluate the controller at every stage. A run is a
 collision if the state after some step has $\rho_{ik}\le0$ or $r_{ij}\le\dmin=0.5$~m. It is
 a success if all UAVs are within $\varepsilon_p=0.3$~m of their final slots at some instant
 before $T_{\max}=T+20$~s without collision, and a timeout otherwise. Success is counted at the
@@ -486,8 +499,8 @@ formation is a wedge with 2~m spacing, and the start positions carry Gaussian no
 path blocked. In S2, half of the slots (rounded up) each get a sphere or cylinder of radius
 0.4--0.8~m at a clearance of 0.4--1.5~m, inside its influence region. S3 places one sphere
 of radius 1--2~m so that it blocks a straight start-to-slot path. S4 is a corridor narrower
-than the formation: with formation width $W$, its width lies between
-$\max\{3~\mathrm{m},0.5W\}$ and $0.8W$ and its length between 4 and 10~m, and it is
+than the formation: with formation width $B$, its width lies between
+$\max\{3~\mathrm{m},0.5B\}$ and $0.8B$ and its length between 4 and 10~m, and it is
 entered through a wall of cylinders. In open S4 the wall ends 6~m beyond the formation; in
 S4 closed it extends 30~m beyond the outermost start or slot. S3 and S4 draw their geometry
 at random from the seed.
@@ -499,12 +512,18 @@ for all pairs and for the 8 nearest obstacles of each UAV, the braking barrier
 of~\cite{wang2017barrier}, and an input polygon; OSQP~\cite{stellato2020osqp} solves it.
 It is centralised, knows $\amax$, and has fixed limits that were not tuned: a horizontal
 input octagon of $0.878\,\amax$, a vertical limit of $0.3\,\amax$ and braking at
-$0.85\,\amax$. A failed solve brakes at $\amax$. The flocking baseline is Algorithm~3
+$0.85\,\amax$. A failed solve brakes at $\amax$. Its nominal input also contains a
+deadlock-breaking perturbation that adds the input rotated by $90^\circ$ to the left in the
+horizontal plane, with a weight of 2.882 at rest that decays as
+$\exp(-(\norm{\bv_i}/0.3~\mathrm{m/s})^2)$, so it turns the input of slow UAVs to the left;
+the weight was tuned in $[0,3]$, the speed scale was not. The flocking baseline is Algorithm~3
 of~\cite{olfati2006} with four adaptations: each agent tracks its own moving slot, the
 lattice distance is the smallest slot distance, cylinders are handled in the horizontal
 plane, and the obstacle distance is clamped at 1~mm. Khatib APF uses quadratic attraction
 to the moving slots, the repulsion of~\cite{khatib1986}, pairwise repulsion and damping. No
-baseline has a gyroscopic term or a reset.
+baseline has a gyroscopic term or a reset. Every method feeds the reference acceleration
+$\ddot\bc$ forward: Proposed in $\bT_i$, CBF-QP in its nominal input, and the other two in
+their tracking terms.
 
 \emph{Tuning.} Each tuning round gave every method the same budget: 64 parameter sets (the
 code default and 63 scrambled Sobol points in fixed ranges) on 4 seeds per cell, the best 8
@@ -564,7 +583,9 @@ distinct runs, and the uncapped law had none in 500 runs without saturation.
 
 \emph{Open and closed corridor.} In open S4, CBF-QP succeeded in 100 of 100 runs with $N=5$
 and in 97 with $N=10$, by sending 103 of 500 and 252 of 1000 UAVs around the end of the wall
-instead of through the corridor. No UAV of any method went around in S4 closed, where
+instead of through the corridor. Its nominal input contains the deadlock perturbation,
+which turns the input of slow UAVs to the left; we did not measure how much it contributes
+to these detours. No UAV of any method went around in S4 closed, where
 CBF-QP succeeded in 12 runs with $N=5$. The APF methods never went around, and their open
 and closed results are identical (88 and 6 successes for Proposed).
 Fig.~\ref{fig:trajectories} shows one illustrative run of Proposed and of CBF-QP at
@@ -588,12 +609,14 @@ $\amax=5$~m/s$^2$ only.
 \input{tables/ablation}
 
 \emph{Ablation.} Table~\ref{tab:ablation} changes one option at a time without retuning.
-With relative obstacle damping, Proposed w/o cap had 5 successes and 95 collisions in S1
-with $N=10$, against 99 successes without it, and collided in all 100 S4-closed runs. The
+With relative obstacle damping and without retuning, Proposed w/o cap had 5 successes and
+95 collisions in S1 with $N=10$, against 99 successes without it, and collided in all 100
+S4-closed runs. With absolute damping, 88 of its 100 S1 runs with $N=10$ at
+$\amax=5$~m/s$^2$ came closer to an obstacle than $\rho_c=0.4677$~m. This count is descriptive and post hoc: it shows that the
+uncapped law often comes this close, not why the relative variant collided. The
 relative gyroscopic frame changed S1 little but gave no success in S4 closed, against 67 for
 its parent. Removing the gyroscopic term from Proposed halved its S4-closed success (88 to
-44). Removing the Hessian damping
-($K_r=0$) changed the success of Proposed little (97 to 95 in S1, 88 to 91 in S4 closed),
+44). Removing the Hessian damping ($K_r=0$) changed the success of Proposed little (97 to 95 in S1, 88 to 91 in S4 closed),
 but over the 95 S1 pairs with $N=10$ in which both succeed, the median RMS jerk rose from
 2.80 to 4.14~m/s$^3$, and it was higher without the damping in all 95. Without the cap on
 the goal factor, Proposed w/o cap reached the slots in 19 instead of 99 S1 runs but in 92
@@ -604,6 +627,15 @@ at $\amax=5$, 3 and 2~m/s$^2$. The stall reset was not ablated.
 Proposed, 283/0 for Proposed w/o cap, 300/0 for CBF-QP, 252/4 for flocking and 239/43 for
 Khatib APF. No method succeeded in S4 closed. All 9 QP solver failures of CBF-QP occurred
 in S4 closed, 3 with $N=10$ and 6 with $N=20$.
+
+\emph{Controller time.} On one core of an Intel i9-14900K with Python 3.12, one command for
+the whole swarm took a median of 0.27--0.37~ms for Proposed and 0.28--2.35~ms for CBF-QP as
+$N$ grew from 5 to 40 (400 calls per case at states near the reference in S1 scenes of
+development seeds 0--4; flocking and Khatib APF at most 0.56 and 0.22~ms). The 95th
+percentile of CBF-QP reached 91~ms at $N=40$ because OSQP did not converge within its
+iteration limit in 68 to 100 of the 400 calls per size, which never happened in the S1 main runs. Our law runs in
+Python and OSQP in C, and a distributed QP would cost less than this centralised one over
+all pairs.
 
 \emph{Where the method loses.} Proposed is not better than CBF-QP in general. CBF-QP
 succeeded in every S1 and S2 run, in 709 of 900 core runs against 661 for Proposed, and in
@@ -630,8 +662,8 @@ Some features of the protocol favour the method: the cap was added after the sec
 round, based on development seeds, and the primary cell was already used in the tuning
 criteria. Others affect the baselines: CBF-QP is centralised and knows $\amax$ but keeps
 untuned limits, and flocking was tuned last, on validation seeds that had already been used.
-All methods were tuned at one acceleration limit, the stall reset was not ablated, and the
-code review before the main run was not independent. The trajectory figure is illustrative.
+All methods were tuned at one acceleration limit, and the stall reset was not ablated. The
+trajectory figure is illustrative.
 
 For a formation that tracks moving slots among obstacles, obstacle damping and the
 gyroscopic term should act on the absolute velocity. With capped attraction this gives an
@@ -641,6 +673,10 @@ narrow corridor with five UAVs far more often than CBF-QP, flocking and Khatib A
 three acceleration limits, with no collision in 2100 runs. The Hessian damping lowered jerk
 but did not raise success. CBF-QP led in the forest and near-obstacle-slot scenarios and in
 the totals.
+
+\section*{Code and Data Availability}
+
+TODO (authors): decide on a code and data availability statement.
 
 \section*{Acknowledgment}
 

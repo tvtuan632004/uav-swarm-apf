@@ -104,11 +104,11 @@ the formulas of §3 and `docs/paper-notes.md` (T13f, T13h) and are not listed.
 
 | # | Draft sentence (section) | Numbers | Source |
 |---|---|---|---|
-| A1 | relative obstacle damping "collided in 95 of 100 forest runs" (Abstract) | 95, 100 | Ta, Proposed w/o cap, relative obstacle damping, S1 N10: 5/95; D025 |
+| A1 | relative obstacle damping "collided, without retuning, in 95 of 100 forest runs" (Abstract; T22 wording) | 95, 100 | Ta, Proposed w/o cap, relative obstacle damping, S1 N10: 5/95; D025 |
 | A2 | "succeeded in 88 of 100 runs through a closed narrow corridor with five UAVs, against 12" (Abstract) | 88, 100, 5, 12 | Tm, S4 closed N5; Tt primary; D025 |
 | A3 | "trailed the CBF-QP by 6.75 percentage points" (Abstract) | 6.75 | Tt cost row; D025 |
 | A4 | "with ten or more UAVs no method ... more than 6 of 100 runs" (Abstract) | 10, 6, 100 | Tm, S4 closed N10 (largest 6/0); Ts, S4 closed N20 (all 0); D025 |
-| I1 | C1: relative obstacle damping "collided in 95 and 100 of 100 runs" (Intro) | 95, 100 | Ta, S1 N10 5/95 and S4 closed N5 0/100; D025 |
+| I1 | C1: relative obstacle damping, "without retuning, collided in 95 and 100 of 100 runs" (Intro; T22 wording) | 95, 100 | Ta, S1 N10 5/95 and S4 closed N5 0/100; D025 |
 | R0 | flocking "adapts Algorithm 3 of [olfati2006]" (Related work, Protocol) | 3 | D023 |
 | C1 | Table II tuned values F 2.621, η 0.1537, ρ0 2.723, R 2.216, K_d 1.69, K_r 0.07063, k_g 0.4496 | as listed | `configs/experiments/main-core.yaml`, apf-13-cap (hash 69716de551560b20, D024) |
 | C2 | Table II defaults k_a 1, m 3, n 2, D_e 1, α 1, k_b 0.5, d_min 0.5, d_s 1.2, μ 0.2, ρ1 0.5 | as listed | `APFConfig` defaults, `src/uavapf/control/apf.py` |
@@ -124,7 +124,7 @@ the formulas of §3 and `docs/paper-notes.md` (T13f, T13h) and are not listed.
 | N8 | "ρ_ik ≥ 0.054 m" | 0.054 | PM 0.05488, rounded down (derived set) |
 | N9 | "smallest slot clearance that S1 allows, 1 m, ... 0.042 m" | 1, 0.042 | gen `keep_clear`; PM 0.04203, rounded down (derived set) |
 | N10 | Prop. 2: clearance 0.0275, 0.0265 and 0.0253 m at a_max 2, 3 and 5 | as listed | PM 0.027509, 0.026546, 0.025365, rounded down (derived set); D019 (≈0.028, 0.027, 0.025) |
-| P1 | RK4 at Δt = 0.01 s; collision at r_ij ≤ d_min = 0.5 m | 0.01, 0.5 | gen `dt`; D002; `APFConfig.d_min` |
+| P1 | RK4 at a fixed step of 0.01 s (T22 wording); collision at r_ij ≤ d_min = 0.5 m | 0.01, 0.5 | gen `dt`; D002; `APFConfig.d_min` |
 | P2 | success within ε_p = 0.3 m before T_max = T + 20 s | 0.3, 20 | `src/uavapf/experiments/runner.py`; gen `ref_settle` |
 | P3 | "in the main experiment this happened in 3 runs, all of Khatib APF" | 3 | D025 (D024 count) |
 | P4 | v̄ 1.5 m/s, ā 0.5 m/s², free distance 20 m, wedge with 2 m spacing, noise 0.2 m per axis | as listed | gen `ref_speed`, `ref_accel`, `length`, `spacing`, `start_noise`; main-*.yaml (wedge) |
@@ -174,3 +174,79 @@ the formulas of §3 and `docs/paper-notes.md` (T13f, T13h) and are not listed.
 | R29 | holdout: cap raised median formation error in five of six cells | 5, 6 | D022; D019 |
 | R30 | "advantage ... confined to the closed corridor with five UAVs ... at all three acceleration limits" | 5, 3 | Tx; Tm |
 | K1 | conclusion: "no collision in 2100 runs"; ten or more UAVs unsolved | 2100, 10 | D025; Tm; Ts |
+| T22-1 | CBF-QP perturbation: input rotated by 90° to the left, weight 2.882 at rest, decay exp(−(‖v_i‖/0.3 m/s)²), weight tuned in [0, 3] (Protocol) | 90, 2.882, 0.3, 0, 3 | `hocbf.py` `nominal` (rotation (−u_y, u_x, 0), `deadlock_speed` default 0.3); main-core.yaml b4-17 `deadlock_gain: 2.882`; `configs/tuning/search*.yaml` (`deadlock_gain` 0.0–3.0) |
+| T22-2 | "Size of the effect": reference at 1.5 m/s, ρ_c = 0.4677 m (Analysis) | 1.5, 0.4677 | gen `ref_speed`; PM `damping_crossover` 0.467724, rounded down (derived set); D026 |
+| T22-3 | "88 of its 100 S1 runs with N = 10 at a_max = 5 came closer ... than ρ_c = 0.4677 m" (Results, ablation) | 88, 100, 10, 5, 0.4677 | PM `count_below` on main-core.jsonl (apf-13, S1-medium/N10/wedge/a5): 88 of 100; D026 |
+| T22-4 | controller time: i9-14900K, Python 3.12; medians 0.27–0.37 ms (Proposed), 0.28–2.35 ms (CBF-QP), N 5 to 40; 400 calls per case; seeds 0–4; flocking and Khatib at most 0.56 and 0.22 ms (Results) | 3.12, 0.27, 0.37, 0.28, 2.35, 5, 40, 400, 0, 4, 0.56, 0.22 | `scripts/bench_methods.py` output; D026 |
+| T22-5 | CBF-QP 95th percentile 91 ms at N = 40; OSQP did not converge in 68 to 100 of the 400 calls; never in the S1 main runs (Results) | 91, 40, 68, 100, 400 | D026; D025 (all 9 solver failures in S4 closed) |
+
+## T22 — First revision of the draft
+
+- Spec, revision, scripts and tests: Claude (user permission in chat) · Review: Codex, then the authors
+- Start: main at 5e743ad. Unchanged: `src/`, every config, the stored results (read only). No
+  swarm experiment; the only runs are single controller calls in the timing script.
+- Done when: the items below are in the draft, `check_latex.py` reports no problem with the
+  abstract ≤ 180 and the body ≤ 4500 words (new limit), every number has a row in §6 (T22
+  rows added at the end), and the full tests and ruff are green.
+
+### T22.1 Changes to the text
+
+1. CBF-QP: its nominal input carries a tuned deadlock perturbation (`HOCBFController.nominal`):
+   u ← u + w R u with R the 90° left rotation in the horizontal plane and
+   w = deadlock_gain · exp(−(‖v_i‖/deadlock_speed)²); frozen b4-17: deadlock_gain 2.882 (tuned
+   in 0–3), deadlock_speed 0.3 m/s (default, not tuned). Say it again at open S4, without
+   claiming it is the only cause of the detours.
+2. C1 strength: "should" instead of "must" in the abstract and C1; with the relative velocity
+   our energy argument no longer applies (no claim that no bound exists); in the introduction
+   the choice decides whether our energy argument gives a bound; 95/100 and 100/100 carry
+   "without retuning".
+3. After "Why the absolute velocity": with constant h, the frozen gains and the reference moving
+   at 1.5 m/s straight at the obstacle, relative obstacle damping at a waiting UAV,
+   K_r ‖ċ‖ h φ″(ρ), exceeds the repulsion h |φ′(ρ)| for ρ < ρ_c. In Results: the number of
+   Proposed w/o cap runs in S1 N10 at a_max 5 (main-core, seeds 1000–1099) whose
+   `min_clearance` is below ρ_c, called descriptive and post hoc.
+4. Controller time (`scripts/bench_methods.py`, §T22.3) in one or two sentences in Results,
+   with its limits (our Python code, OSQP in C, a centralised QP over all pairs; a distributed
+   QP would cost less). If the numbers do not support "cheap to evaluate", change the phrase.
+5. Notation: one meaning per symbol. Formation width W → B; κ instead of β in the proof of
+   Prop. 2; no bold a for a unit vector; also fix the other double uses found (speed s and
+   smoothstep s, scalar G and matrix G_ij, x̂ for the pair direction, bold e for e_z,
+   proof vector t and reset direction t, Δt and the reset Δ, β-agents).
+6. Layout: split eq. (5) (eq:Ur) over two lines. Table main: S3 before S4, by reordering
+   `CORE_CELLS` in `scripts/make_paper_results.py` and regenerating; only `paper/tables/main.tex`
+   may change, and only in row order.
+7. Baselines: every method feeds the reference acceleration c̈ forward (checked:
+   `khatib.py` `__call__`, `olfati_saber.py` `gamma_term`, `hocbf.py` `nominal`, and the push
+   T_i of Proposed).
+8. Remove the code-review sentence from the limitations (it stays in D024).
+9. Add a TODO line for a code and data availability statement.
+10. Body ≤ 4500, abstract ≤ 180, all D025 rules; §6 rows for every new number.
+
+### T22.2 Crossover clearance (`scripts/paper_margins.py`)
+
+With u = 1/ρ − 1/ρ₀: φ′(ρ) = −η u^{m−1}/ρ², φ″(ρ) = η((m−1)u^{m−2}/ρ⁴ + 2u^{m−1}/ρ³). h and η
+cancel, so K_r v φ″ > |φ′| ⇔ K_r v((m−1)ρ₀/(ρ(ρ₀−ρ)) + 2/ρ) > 1. The left side tends to ∞ at
+both ends of (0, ρ₀) and has one minimum, so there are two roots ρ_c < ρ_c′: the damping wins
+for ρ < ρ_c and in a thin layer ρ > ρ_c′ near ρ₀, where both terms are small. Functions:
+`damping_crossover(cfg, speed) -> (rho_c, rho_c2)` and
+`count_below(rows, threshold, config, cell) -> (count, total)`; the CLI reads
+`DIR/main-core.jsonl` only when `--results DIR` is given. Tests: both roots solve the equation
+(also against φ′, φ″ by central differences), the damping exceeds the repulsion just below
+ρ_c and not just above, the count on synthetic rows (strict <, only the named config and
+cell), and ρ_c rounds to the value in the draft.
+
+### T22.3 Controller timing (`scripts/bench_methods.py`)
+
+Methods from `configs/experiments/main-core.yaml` with their frozen hashes: Proposed
+(apf-13-cap, caps at a_max 5), CBF-QP (b4-17, a_max 5), flocking (b2-28), Khatib APF (b1-48),
+built as `experiments/runner.py::simulate_job` builds them. Scenes: S1-medium wedge,
+N = 5, 10, 20, 40, development seeds 0–4 (seeds ≥ 1000 refused). States: at 0.2, 0.4, 0.6
+and 0.8 of the reference duration, p = p*(t) + 𝒩(0, 0.3² I), v = ċ + 𝒩(0, 0.3² I), redrawn
+until clearance > 0.05 m and separations > d_min + 0.05 m; from each state 10 consecutive
+states 2.5 ms apart (one RK4 stage at dt 0.01 s), so warm starts see nearby states as in a
+run. One call = one command for the whole swarm. Single thread (BLAS/OpenMP variables set
+to 1 before NumPy is imported); one untimed warm-up pass, then 2 timed passes (400 calls per
+method and N); median and 95th percentile in ms. The script prints the CPU, OS, Python,
+NumPy, SciPy and OSQP versions; the result is recorded in D026 with the machine and date.
+Run when the PC is idle (load checked before the run). Tests: statistics on known data,
+hashes and caps of the built controllers, refusal of seeds ≥ 1000, and a tiny run.

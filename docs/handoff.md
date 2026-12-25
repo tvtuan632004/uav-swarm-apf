@@ -3,6 +3,99 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-25 · T22 · Claude → Codex (review), các tác giả
+- Đã làm (người dùng cho phép Claude viết spec, sửa bài, script và test trong nhiệm vụ này):
+  - Thêm mục T22 vào cuối `docs/specs/T21-icuas-draft.md` trước khi sửa bài. Bảng số ở §6
+    được cập nhật: sửa các dòng A1, I1, P1 và thêm các dòng T22-1 đến T22-5.
+  - Mười mục sửa trong `paper/icuas2027.tex`:
+    1. CBF-QP: mô tả nhiễu phá deadlock trong đầu vào danh nghĩa (`hocbf.py`, hàm `nominal`):
+       cộng thêm đầu vào quay 90° sang trái, trọng số 2,882 khi đứng yên (đã tinh chỉnh
+       trong [0, 3]), giảm theo exp(−(‖v‖/0,3 m/s)²) (thang tốc độ không tinh chỉnh). Nhắc lại
+       ở đoạn S4 mở, với câu "chúng tôi không đo nó góp bao nhiêu vào các lượt đi vòng".
+    2. Đổi "must" thành "should" ở tóm tắt và C1. Câu chữ nay là "lập luận năng lượng của
+       chúng tôi không còn áp dụng được", không còn "không tồn tại cận". Thêm "without
+       retuning" cạnh mọi chỗ trích 95/100 và 100/100.
+    3. Thêm đoạn "Size of the effect": ρ_c = 0,4677 m. Phần Results có số lượt: 88/100
+       (descriptive, post hoc). Xem mục chênh lệch bên dưới.
+    4. Đo thời gian bộ điều khiển bằng `scripts/bench_methods.py`; kết quả ghi trong D026 và
+       đưa vào bài thành một đoạn ngắn kèm các giới hạn.
+    5. Ký hiệu, mỗi ký hiệu một nghĩa:
+       - bề rộng đội hình W → B; β → κ trong chứng minh MĐ 2;
+       - bỏ vectơ đơn vị a đậm (viết thẳng x xᵀ/‖x‖²);
+       - G vô hướng → Γ; z → ζ; vectơ t trong chứng minh → y;
+       - s (tốc độ) → ν; s (smoothstep) → λ; biến tích phân → t′;
+       - e_z → ẑ; x̂ (hướng cặp) → r̂; bỏ Δt (Δ chỉ còn là cú hích của reset);
+       - bỏ chữ "β-agents".
+    6. Tách phương trình (5) thành hai dòng (`gathered`). Table main: S3 đứng trước S4. Chỉ
+       đổi thứ tự `CORE_CELLS` trong `make_paper_results.py`; chỉ `paper/tables/main.tex`
+       đổi, và chỉ đổi thứ tự dòng.
+    7. Thêm câu: mọi phương pháp đều đưa gia tốc tham chiếu vào trước (đã kiểm tra trong
+       `khatib.py`, `olfati_saber.py`, `hocbf.py` và T_i của Proposed).
+    8. Bỏ câu về code review khỏi phần Limitations (vẫn còn trong D024).
+    9. Thêm mục "Code and Data Availability" với một dòng TODO.
+    10. Tóm tắt 179 từ, thân bài 4469 từ (giới hạn mới 4500, đã sửa `MAX_BODY` trong
+        `check_latex.py`). Không có "outperforms". Các quy tắc D025 giữ nguyên.
+  - `scripts/paper_margins.py`:
+    - thêm `phi_prime`, `phi_second`, `damping_ratio` và `damping_crossover`, cho hai nghiệm
+      ρ_c = 0,467724 m và ρ_c′ = 2,467166 m;
+    - thêm `count_below` và tùy chọn `--results DIR` (chỉ đọc `main-core.jsonl`).
+  - `scripts/bench_methods.py`:
+    - 4 phương pháp với tham số đã chốt (kiểm tra mã băm), dựng giống `runner.simulate_job`;
+    - N = 5, 10, 20, 40; S1-medium, seed phát triển 0–4; một luồng;
+    - 1 lượt khởi động, rồi 400 lần gọi được đo cho mỗi ô;
+    - in CPU và phiên bản các thư viện; JSON ghi vào `results/` (git bỏ qua).
+  - D026 trong `decisions.md` ghi số giao cắt, số lượt và bảng thời gian.
+  - `plan.md`: T22 là việc này; ROS 2 + PX4 đổi thành T23.
+  - `tests/test_t22_icuas_revision.py` có 35 test. Sửa `tests/test_t21_icuas_draft.py` theo
+    các thay đổi: giới hạn 4500, ρ_c thuộc tập DERIVED, bỏ cụm "not independent", gọi
+    `main([])`.
+- Tests: 877/877 xanh. Lệnh: `uv run --no-sync pytest -q`, với `UV_PROJECT_ENVIRONMENT=.venv-codex`.
+  `ruff check .` và `ruff format --check .` sạch. `check_latex.py` báo OK.
+- Chênh lệch cần người dùng biết:
+  - Người dùng ghi 89/100. Tôi tính được 88/100 ở ngưỡng chính xác ρ_c = 0,467724 m (main-core,
+    apf-13, S1-medium N10 a5; main-ablation có cùng các dòng này).
+    - Một lượt có min_clearance 0,46781 m, nằm ngay trên ngưỡng.
+    - Ngưỡng 0,468 m cho 89 lượt; 0,47 m cho 90 lượt.
+    - Bài dùng 88 và ghi ngưỡng là 0,4677 m, nên người đọc tính lại sẽ ra đúng 88.
+  - Khi tạo lại bảng, `make_paper_results.py` đã chạy lại 2 lượt mô phỏng minh họa (N = 5, seed
+    phát triển 32) của hình trajectories. Lẽ ra tôi phải dùng `--skip-trajectories`. Hình ra
+    giống từng byte; không có dữ liệu mới nào được ghi.
+- Kết quả đo thời gian (23:01 ngày 25/12/2026; tải CPU 2–6% ngay trước khi đo; i9-14900K, Windows 11,
+  CPython 3.12.14, NumPy 2.5.3, SciPy 1.18.1, OSQP 1.1.3). Trung vị mỗi lần gọi cho cả đàn:
+  - Proposed 0,27–0,37 ms;
+  - CBF-QP 0,28–2,35 ms;
+  - Flocking ≤ 0,56 ms; Khatib ≤ 0,22 ms.
+  - p95 của CBF-QP lên tới 91 ms ở N = 40. Lý do: OSQP không hội tụ trong 68–100 trên 400 lần
+    gọi mỗi cỡ đàn. Với các trạng thái đã kiểm tra, trạng thái OSQP là "maximum iterations
+    reached" (4000).
+  - Các trạng thái mở vòng này khó hơn trạng thái vòng kín: ở S1 lượt chạy chính không có lần
+    giải nào thất bại. Bài nói rõ điều đó. Vì Proposed chỉ ở mức dưới 0,4 ms, tôi giữ cụm
+    "cheap to evaluate".
+- TODO còn mở trong bài:
+  1. Tác giả, đơn vị, e-mail.
+  2. Chọn tên bài.
+  3. Lời cảm ơn, tài trợ.
+  4. Công bố sử dụng AI theo IEEE.
+  5. Tuyên bố code và dữ liệu (mới).
+  6. `TODO(Chang)`.
+  7. `TODO(Li)`.
+  8. `TODO(Han)`, 4 chỗ.
+  9. Biên dịch LaTeX. Người dùng đã thử biên dịch một lần; phương trình (5) nay đã tách, nhưng
+     cần biên dịch lại để kiểm tra độ rộng, đặc biệt công thức G_ij nằm trong dòng chữ và bảng
+     tham số.
+- Điều tôi chưa chắc:
+  - Chú thích trong `hocbf.py` gán nhiễu deadlock cho Wang và cộng sự 2017, mục VII. Tôi chưa
+    kiểm tra trong bài gốc, nên bài không trích dẫn điều này.
+  - Câu về lớp mỏng sát ρ0 (nghiệm thứ hai ρ_c′ ≈ 2,467 m): đúng về toán, nhưng bài không ghi
+    số này.
+  - Thời gian đo trên các trạng thái mở vòng, quanh quỹ đạo tham chiếu, theo đúng giao thức
+    của người dùng; chưa đo trong vòng kín.
+  - Thân bài đã 4469/4500 từ, nên lần sửa sau cần chỗ dư.
+- Next:
+  - Codex review spec mục T22, bài, các script và test.
+  - Tác giả biên dịch lại, kiểm tra độ rộng phương trình và bảng, và quyết định có dùng 88
+    (khuyến nghị) hay đổi ngưỡng.
+
 ## 2026-12-25 · T21 · Claude → Codex (review), các tác giả
 - Đã làm (người dùng cho phép Claude viết spec, bài, script và test trong nhiệm vụ này):
   - Viết spec `docs/specs/T21-icuas-draft.md` trước. §6 là bảng "câu → nguồn" cho mọi con

@@ -189,6 +189,7 @@ def test_derived_numbers_of_the_checker_are_the_computed_ones(cfg, margins):
         _floor(m.obstacle_keep_clear, 3),
     }
     computed |= {_floor(pm.braking(cfg, a).clearance, 4) for a in pm.LIMITS}
+    computed.add(_floor(pm.damping_crossover(cfg)[0], 4))  # T22: rho_c
     assert set(cl.DERIVED) == computed
     text = cl.strip_comments(_draft())
     for number in cl.DERIVED:
@@ -409,7 +410,7 @@ def test_draft_passes_the_checker():
     report = cl.check(DRAFT)
     assert report.ok, report.problems
     assert report.abstract_words <= 180
-    assert report.body_words <= 4300
+    assert report.body_words <= 4500  # T22 limit (T21: 4300)
 
 
 def test_draft_class_floats_and_inputs():
@@ -465,7 +466,6 @@ DISCLOSURES = {  # phrase in the draft -> D025 item it discloses
     "The ablations were not retuned": "ablations not retuned (D021)",
     "five of six cells": "cap raised formation error (D022)",
     "Success is counted at the first such instant": "first arrival (D024)",
-    "was not independent": "code review",
     "The stall reset was not ablated": "user requirement",
     "The Hessian damping lowered jerk but did not raise success": "Hessian damping",
 }
@@ -512,7 +512,7 @@ def test_new_references_carry_verified_identifiers():
 
 def test_script_reports_are_ascii(capsys):
     """Both CLIs must print on a Windows console (cp1252): ASCII output only."""
-    assert pm.main() == 0
+    assert pm.main([]) == 0
     assert cl.main([str(DRAFT)]) == 0
     out = capsys.readouterr().out
     assert out.isascii()

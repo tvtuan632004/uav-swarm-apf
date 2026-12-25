@@ -10,13 +10,22 @@ W(0) comes from generated scenarios at development seeds; no run is simulated.
 Proposition 2 (docs/paper-notes.md, T13h, D019): push cap S(a_max), stopping depth rho*, braking
 clearance rho** and the guaranteed clearance rho** - rho* for one obstacle with h = R^n.
 
-Run: uv run python scripts/paper_margins.py
+Crossover (T22, spec section T22.2): with constant h and the reference moving at speed v straight
+at an obstacle, relative obstacle damping at a waiting UAV, K_r v h phi''(rho), exceeds the
+repulsion h |phi'(rho)| for rho < rho_c. With --results DIR, the number of Proposed w/o cap runs
+in S1 N10 at a_max 5 (DIR/main-core.jsonl, read only) whose minimum clearance is below rho_c is
+printed (descriptive, post hoc).
+
+Run: uv run python scripts/paper_margins.py [--results DIR]
 """
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
+import json
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,6 +43,9 @@ DEV_SEEDS = range(0, 100)  # D018: 0-99 pilots and trials; >= 1000 only for the 
 FIRST_MAIN_SEED = 1000
 LIMITS = (2.0, 3.0, 5.0)  # a_max in m/s² of the main experiment
 S1_KEEP_CLEAR = 1.0  # m, GeneratorParams.keep_clear: least slot-to-tree clearance in S1
+REF_SPEED = 1.5  # m/s, GeneratorParams.ref_speed: cruise speed of the reference
+CROSSOVER_CONFIG = "apf-13"  # Proposed w/o cap (absolute obstacle damping)
+CROSSOVER_CELL = "S1-medium/N10/wedge/a5"
 
 
 def frozen_config(root: Path = ROOT) -> APFConfig:
@@ -91,6 +103,68 @@ def obstacle_margin(sigma: float, w_bar: float, cfg: APFConfig) -> float:
     return brentq(
         lambda r: phi(r, cfg) * h_factor(sigma - r, cfg) - w_bar, 1e-12, top * (1 - 1e-12)
     )
+
+
+def phi_prime(rho: float, cfg: APFConfig) -> float:
+    """phi'(rho) = -eta u^(m-1) / rho², u = 1/rho - 1/rho0 (0 beyond rho0)."""
+    if rho >= cfg.rho0:
+        return 0.0
+    u = 1.0 / rho - 1.0 / cfg.rho0
+    return -cfg.eta * u ** (cfg.m - 1) / rho**2
+
+
+def phi_second(rho: float, cfg: APFConfig) -> float:
+    """phi''(rho) = eta ((m-1) u^(m-2) / rho^4 + 2 u^(m-1) / rho^3) (0 beyond rho0)."""
+    if rho >= cfg.rho0:
+        return 0.0
+    u = 1.0 / rho - 1.0 / cfg.rho0
+    return cfg.eta * ((cfg.m - 1) * u ** (cfg.m - 2) / rho**4 + 2 * u ** (cfg.m - 1) / rho**3)
+
+
+def damping_ratio(rho: float, cfg: APFConfig, speed: float) -> float:
+    """K_r v phi''(rho) / |phi'(rho)| on (0, rho0); h and eta cancel (spec T22.2)."""
+    return cfg.kr * speed * ((cfg.m - 1) * cfg.rho0 / (rho * (cfg.rho0 - rho)) + 2.0 / rho)
+
+
+def damping_crossover(cfg: APFConfig, speed: float = REF_SPEED) -> tuple[float, float]:
+    """Roots rho_c < rho_c2 in m of damping_ratio = 1; the damping wins outside [rho_c, rho_c2].
+
+    The ratio tends to infinity at both ends of (0, rho0) and is convex there, so it has one
+    minimum; if that minimum is not below 1 the damping wins everywhere and ValueError is raised.
+    """
+    lo, hi = 1e-9 * cfg.rho0, cfg.rho0 * (1 - 1e-12)
+    for _ in range(200):  # golden-section search for the minimum
+        a = hi - (hi - lo) / 1.618033988749895
+        b = lo + (hi - lo) / 1.618033988749895
+        if damping_ratio(a, cfg, speed) < damping_ratio(b, cfg, speed):
+            hi = b
+        else:
+            lo = a
+    mid = 0.5 * (lo + hi)
+    if damping_ratio(mid, cfg, speed) >= 1.0:
+        raise ValueError("the relative damping exceeds the repulsion at every clearance")
+
+    def f(r: float) -> float:
+        return damping_ratio(r, cfg, speed) - 1.0
+
+    return brentq(f, 1e-9 * cfg.rho0, mid), brentq(f, mid, cfg.rho0 * (1 - 1e-12))
+
+
+def count_below(
+    rows: Iterable[dict],
+    threshold: float,
+    config: str = CROSSOVER_CONFIG,
+    cell: str = CROSSOVER_CELL,
+) -> tuple[int, int]:
+    """(runs with min_clearance < threshold, runs) of ``config`` in ``cell``."""
+    clearances = [r["min_clearance"] for r in rows if r["config"] == config and r["cell"] == cell]
+    return sum(c < threshold for c in clearances), len(clearances)
+
+
+def load_rows(path: Path) -> list[dict]:
+    """Rows of a results .jsonl file (read only)."""
+    with path.open(encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
 
 
 @dataclass(frozen=True)
@@ -188,7 +262,10 @@ def braking(cfg: APFConfig, a_max: float) -> Braking:
     return Braking(a_max, s, rho_star, rho2, rho2 - rho_star)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--results", type=Path, help="folder with main-core.jsonl (read only)")
+    args = ap.parse_args(argv)
     cfg = frozen_config()
     m = s1_margins(cfg)
     print(f"Proposition 1, S1-medium N{m.n} wedge, seeds {m.seeds[0]}-{m.seeds[1]}:")
@@ -205,6 +282,12 @@ def main() -> int:
             f"  a_max {a_max:g}: S = {b.push_cap:.6f}, rho* = {b.rho_star:.6f}, "
             f"rho** = {b.rho_star2:.6f}, clearance = {b.clearance:.6f} m"
         )
+    rho_c, rho_c2 = damping_crossover(cfg)
+    print(f"Crossover at {REF_SPEED} m/s: rho_c = {rho_c:.6f} m, rho_c2 = {rho_c2:.6f} m")
+    if args.results is not None:
+        rows = load_rows(args.results / "main-core.jsonl")
+        below, total = count_below(rows, rho_c)
+        print(f"  {CROSSOVER_CONFIG} {CROSSOVER_CELL}: {below} of {total} runs below rho_c")
     return 0
 
 

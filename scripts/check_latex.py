@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ABSTRACT = 180
-MAX_BODY = 4300
+MAX_BODY = 4500  # T22 (was 4300 in T21)
 SOURCES = (  # spec §6: where every number of the draft must come from
     "paper/tables/*.tex",
     "paper/figures/*.tex",
@@ -44,6 +44,7 @@ DERIVED = {  # number in the draft -> quantity computed by scripts/paper_margins
     "0.0275": "rho** - rho*, a_max 2 (m), rounded down",
     "0.0265": "rho** - rho*, a_max 3 (m), rounded down",
     "0.0253": "rho** - rho*, a_max 5 (m), rounded down",
+    "0.4677": "crossover clearance rho_c at 1.5 m/s (m), T22",
 }
 FLOATS = ("table", "table*", "figure", "figure*")
 MATH_ENVS = ("equation", "equation*", "align", "align*", "gather", "gather*", "multline")
