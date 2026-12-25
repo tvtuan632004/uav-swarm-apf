@@ -3,10 +3,11 @@
 Validates the five main result files of D024 (spec: docs/specs/T20-paper-results.md §2),
 checks the acceptance numbers of §4, then writes LaTeX tables to OUT/tables and vector
 figures, each with one LaTeX float, to OUT/figures. Nothing is written if a check fails.
-The only simulation is the trajectory figure: two runs at a development seed (§3).
+The only simulation is the trajectory figure: two runs at a development seed (§3), done only
+with --trajectories (T23); without it the trajectory figure is left as it is.
 
 Run: uv run python scripts/make_paper_results.py --results DIR --out paper
-        [--skip-trajectories]
+        [--trajectories]
 """
 
 from __future__ import annotations
@@ -928,9 +929,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--results", type=Path, required=True, help="folder with main-*.jsonl")
     ap.add_argument("--out", type=Path, default=Path("paper"), help="output root (default paper)")
     ap.add_argument(
-        "--skip-trajectories",
+        "--trajectories",
         action="store_true",
-        help="do not simulate; leave the trajectory figure as it is",
+        help="simulate the two runs of the trajectory figure (default: leave it as it is)",
     )
     ap.add_argument("--preview", type=Path, help="also write PNG copies of the figures here")
     return ap
@@ -952,7 +953,7 @@ def main(argv: list[str] | None = None) -> int:
     with matplotlib.rc_context(STYLE):
         figures = {"amax": figure_amax(store), "ablation": figure_ablation(store)}
         captions = dict(CAPTIONS)
-        if not args.skip_trajectories:
+        if args.trajectories:  # T23: a table rebuild never simulates
             seed, panels = trajectory_panels()
             figures["trajectories"] = figure_trajectories(panels)
             captions["trajectories"] = trajectory_caption(seed, panels)

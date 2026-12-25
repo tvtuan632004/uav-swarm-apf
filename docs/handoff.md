@@ -3,6 +3,83 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-25 · T23 · Claude → Codex (review), các tác giả
+- Đã làm (người dùng cho phép Claude sửa script, test, tài liệu và một đoạn của bài trong nhiệm
+  vụ này). Bắt đầu từ main ở 9ac1c2c.
+  - Lý do: bảng đo vòng hở của T22 không công bằng với CBF-QP.
+    - Ở các trạng thái ngẫu nhiên, OSQP chạm giới hạn lặp trong 17–25% số lần gọi. Điều này
+      không bao giờ xảy ra trong các lượt chính ở S1.
+    - Nhảy giữa các trạng thái không liên quan làm hỏng warm start của OSQP.
+    - Bảng cũ bị rút lại và D026 ghi rõ lý do.
+  - `scripts/bench_methods.py` (viết lại):
+    - Mỗi lượt chạy chính là `runner.simulate_job`. Chỉ `runner.simulate` được thay tạm bằng
+      một hàm bọc; hàm này đưa vào `simulate` một proxy đo từng lần gọi bộ điều khiển cho cả đàn
+      (`perf_counter_ns`). Vì vậy bộ điều khiển, reset, luật dừng và metric giống hệt thực
+      nghiệm. `simulate` gốc được trả lại cả khi có lỗi.
+    - 4 phương pháp đã chốt (kiểm tra mã băm). S1-medium, wedge, a_max 5, N = 5, 10, 20, 40,
+      seed phát triển 0–4 (seed ≥ 1000 bị từ chối): 80 lượt, một luồng.
+    - Bỏ 100 lần gọi đầu mỗi lượt. In outcome, số lần gọi, trung vị, p95, p99 và số lần
+      solver lỗi, cho từng lượt và gộp theo (phương pháp, N).
+    - Kiểm tra đồng nhất: một lượt mỗi phương pháp (N = 5, seed 0) được chạy lại không đo; hai
+      dòng phải giống nhau ở mọi trường, trừ `wall_s` và `call_ms_swarm`.
+    - Đã xoá toàn bộ mã trạng thái ngẫu nhiên và các test của nó.
+  - `scripts/make_paper_results.py`:
+    - Mặc định không mô phỏng nữa; hình trajectories chỉ được mô phỏng lại khi có
+      `--trajectories`. Cờ `--skip-trajectories` đã bỏ.
+    - Tôi không chạy script này trong T23; `paper/tables` và `paper/figures` không đổi.
+  - `paper/icuas2027.tex`: chỉ viết lại đoạn "Controller time".
+    - Đoạn mới dùng số đo vòng kín và giữ các giới hạn: Python so với OSQP viết bằng C; QP tập
+      trung trên mọi cặp; QP phân tán sẽ rẻ hơn.
+    - Đã bỏ số 91 ms và câu về việc OSQP không hội tụ.
+    - Độ dài: 69 từ nếu mỗi số thập phân tính là một từ. Bộ đếm của `check_latex.py` cho 76, vì
+      nó tách "0.29" thành hai từ.
+    - Không câu nào khác phụ thuộc vào đoạn này. Câu "cheap to evaluate" ở tóm tắt nói về APF
+      nói chung, nên giữ nguyên.
+  - D026: thay bảng thời gian (trung vị / p95 / p99), ghi lý do rút lại bản đầu và các số đã làm
+    tròn dùng trong bài.
+  - Spec T21 §6: dòng T23-1 thay cho T22-4 và T22-5. Spec có thêm mục T23 (T22.3 ghi "withdrawn").
+    Spec T20 có thêm một dòng về cờ `--trajectories`.
+  - `plan.md`: T23 là việc này; ROS 2 + PX4 đổi thành T24.
+  - Test:
+    - `tests/test_t22_icuas_revision.py`: các test vòng hở được thay bằng 13 test cho script mới
+      và một test cho đoạn "Controller time".
+    - `tests/test_t20_paper_results.py`: bỏ `--skip-trajectories`; thêm test rằng mặc định không
+      gọi `trajectory_panels` còn `--trajectories` gọi đúng một lần.
+- Kết quả đo:
+  - Thời gian: 23:25–23:37 ngày 25/12/2026. Tải CPU 3–7% ngay trước khi đo.
+  - Máy: i9-14900K, Windows 11, CPython 3.12.14, NumPy 2.5.3, SciPy 1.18.1, OSQP 1.1.3.
+  - Trung vị / p95 (ms), gộp 5 lượt, theo N = 5 / 10 / 20 / 40:
+    - Proposed: 0,290/0,416; 0,296/0,433; 0,305/0,441; 0,376/0,544.
+    - CBF-QP: 0,282/0,436; 0,375/0,562; 0,655/1,052; 1,781/3,217. Không lần nào solver lỗi.
+    - Flocking: 0,152/0,231 đến 0,565/0,775.
+    - Khatib: 0,080/0,150 đến 0,220/0,329.
+  - Kiểm tra đồng nhất: OK cho cả 4 phương pháp.
+  - Mỗi ô có 52745–123749 lần gọi được đo.
+  - Outcome (seed phát triển, không phải kết quả của bài):
+    - Proposed có 2 lượt timeout (N = 5 seed 4, N = 40 seed 1).
+    - Khatib có 1, 1, 2 và 4 lượt va chạm ở N = 5, 10, 20, 40.
+    - Còn lại đều thành công.
+  - JSON và log nằm trong `results/bench/` (git bỏ qua, không commit).
+- So với số tham khảo của người dùng (máy chậm hơn): cùng một kiểu.
+  - Proposed gần như không đổi theo N.
+  - CBF-QP ở N = 40 tốn khoảng 6 lần mức ở N = 5 (máy tôi 6,3, máy người dùng 5,6).
+  - Cả hai máy đều không có lần nào solver lỗi.
+  - Máy tôi nhanh hơn 1,4–1,8 lần với Proposed và 2,1–2,5 lần với CBF-QP.
+  - Khác biệt về mức độ: ở máy tôi CBF-QP rẻ hơn tương đối.
+    - Tỉ số CBF-QP/Proposed là 0,97; 1,27; 2,15; 4,7, so với 1,6; 1,6; 3,2; 5,7 ở máy người
+      dùng. Ở N = 5 hai phương pháp ngang nhau trên máy tôi.
+    - Tôi chưa tìm ra nguyên nhân. CPU, hệ điều hành và phiên bản thư viện có thể khác, nhưng
+      tôi chưa kiểm chứng.
+    - Đoạn trong bài chỉ dùng số của máy tôi.
+- Tests: 883/883 xanh (`uv run --no-sync pytest -q`, `UV_PROJECT_ENVIRONMENT=.venv-codex`).
+  `ruff check .` và `ruff format --check .` sạch. `check_latex.py paper/icuas2027.tex`: OK
+  (tóm tắt 179, thân bài 4413).
+- Vấn đề mở:
+  - Codex review T23 (cùng T20–T22).
+  - Tác giả xem đoạn "Controller time".
+  - `results/bench/bench_methods.json` của bản T22 vẫn còn trên máy (git bỏ qua); có thể xoá.
+- Tiếp theo: Codex review; tác giả biên dịch LaTeX và đọc bản nháp.
+
 ## 2026-12-25 · T22 · Claude → Codex (review), các tác giả
 - Đã làm (người dùng cho phép Claude viết spec, sửa bài, script và test trong nhiệm vụ này):
   - Thêm mục T22 vào cuối `docs/specs/T21-icuas-draft.md` trước khi sửa bài. Bảng số ở §6

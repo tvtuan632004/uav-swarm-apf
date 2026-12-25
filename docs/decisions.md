@@ -2,10 +2,11 @@
 
 3–5 lines per entry, newest on top.
 
-## 2026-12-25 · D026 · Controller timing and crossover clearance for the paper (T22)
+## 2026-12-25 · D026 · Controller timing and crossover clearance for the paper (T22, timing redone in T23)
 
-[T22](specs/T21-icuas-draft.md) adds two descriptive results to `paper/icuas2027.tex`. No
-swarm run and no new seed; the stored results were only read.
+[T22](specs/T21-icuas-draft.md) adds two descriptive results to `paper/icuas2027.tex`; the
+stored results were only read. T23 replaced the timing with closed-loop runs at development
+seeds 0–4 (no main seed).
 
 - Crossover (`scripts/paper_margins.py`, spec T22.2): with constant h, the frozen apf-13 gains
   and the reference at 1.5 m/s straight at an obstacle, relative obstacle damping
@@ -13,25 +14,36 @@ swarm run and no new seed; the stored results were only read.
   ρ > 2.467166 m (thin layer below ρ0 = 2.723). In main-core, apf-13 in S1-medium N10 a5 has
   88 of 100 runs with min_clearance < ρ_c (89 below 0.468 m, 90 below 0.47 m). Descriptive
   and post hoc.
-- Timing (`scripts/bench_methods.py`, spec T22.3), 2026-12-25 23:01 +07, PC idle (total CPU
-  load 2–6% just before). Intel Core i9-14900K, Windows 11 (10.0.26300), CPython 3.12
-  (3.12.14), NumPy 2.5.3, SciPy 1.18.1, OSQP 1.1.3, one thread. Median / 95th percentile in ms
-  per whole-swarm call, 400 timed calls per method and N:
+- Timing, first version (T22, spec T22.3): **withdrawn in T23.** It timed single calls at
+  random open-loop states near the reference. On those states OSQP hit its iteration limit
+  (4000, "maximum iterations reached") in 17–25% of the CBF-QP calls (68 to 100 of 400 per N),
+  which never happened in the S1 main runs, and jumping between unrelated states broke its
+  warm start. Its CBF-QP 95th percentile (91 ms at N = 40) measured that, not the controller
+  in a run, so the comparison was unfair to CBF-QP.
+- Timing (T23, `scripts/bench_methods.py`, spec T23.1), 2026-12-25 23:25–23:37 +07, PC idle
+  (total CPU load 3–7% just before). Intel Core i9-14900K, Windows 11 (10.0.26300), CPython
+  3.12 (3.12.14), NumPy 2.5.3, SciPy 1.18.1, OSQP 1.1.3, one thread. Each run is
+  `runner.simulate_job` in S1-medium, wedge, a_max 5, development seeds 0–4, with every
+  whole-swarm controller call timed; the first 100 calls of each run are discarded. Median /
+  95th / 99th percentile in ms over the pooled calls of the five runs per method and N:
 
 | Method | N = 5 | N = 10 | N = 20 | N = 40 |
 |---|---|---|---|---|
-| Proposed (apf-13-cap) | 0.272 / 0.398 | 0.277 / 0.370 | 0.294 / 0.398 | 0.370 / 0.551 |
-| CBF-QP (b4-17) | 0.279 / 3.197 | 0.394 / 8.913 | 0.706 / 27.119 | 2.346 / 91.371 |
-| Flocking (b2-28) | 0.139 / 0.214 | 0.166 / 0.268 | 0.231 / 0.394 | 0.561 / 0.699 |
-| Khatib APF (b1-48) | 0.075 / 0.098 | 0.082 / 0.104 | 0.104 / 0.144 | 0.220 / 0.331 |
+| Proposed (apf-13-cap) | 0.290 / 0.416 / 0.568 | 0.296 / 0.433 / 0.708 | 0.305 / 0.441 / 0.742 | 0.376 / 0.544 / 0.879 |
+| CBF-QP (b4-17) | 0.282 / 0.436 / 0.651 | 0.375 / 0.562 / 0.804 | 0.655 / 1.052 / 1.478 | 1.781 / 3.217 / 4.092 |
+| Flocking (b2-28) | 0.152 / 0.231 / 0.390 | 0.171 / 0.274 / 0.453 | 0.226 / 0.351 / 0.585 | 0.565 / 0.775 / 1.239 |
+| Khatib APF (b1-48) | 0.080 / 0.150 / 0.265 | 0.089 / 0.149 / 0.273 | 0.104 / 0.223 / 0.336 | 0.220 / 0.329 / 0.528 |
 
-  OSQP did not converge in 100, 68, 80 and 100 of the 400 CBF-QP calls at N = 5, 10, 20, 40
-  (status in the calls checked: maximum iterations reached, 4000);
-  these calls make its 95th percentile. The main runs had no solver failure
-  in S1 (D025), so these open-loop states are harder for the QP than closed-loop ones. An
-  earlier run of the same script gave every median within 0.02 ms. Rounded in the paper:
-  Proposed 0.27–0.37 ms, CBF-QP 0.28–2.35 ms, flocking at most 0.56 ms, Khatib APF at most
-  0.22 ms; CBF-QP 95th percentile 91 ms at N = 40; 68 to 100 of 400 calls not converged.
+  Timed calls per method and N: 52745 to 123749 (7329 to 32045 per run, 1266448 in all).
+  Successes of 5 at N = 5, 10, 20, 40: Proposed 4 (1 timeout), 5, 5, 4 (1 timeout); CBF-QP
+  5, 5, 5, 5 with 0 solver failures; flocking 5, 5, 5, 5; Khatib APF 4, 4, 3, 1 (the rest
+  collisions).
+  Identity check (N = 5, seed 0, every method): the timed row equals the untimed
+  `simulate_job` row in every field except `wall_s` and `call_ms_swarm`. Rounded in the paper:
+  medians Proposed 0.29–0.38 ms and CBF-QP 0.28–1.78 ms for N = 5 to 40; 95th percentile at
+  most 0.54 and 3.22 ms; no solver failure. For orientation, the user's slower machine gave the
+  same pattern (CBF-QP about 6 times its N = 5 median at N = 40, Proposed nearly flat, no
+  solver failure) with medians 1.4–1.8 (Proposed) and 2.1–2.5 (CBF-QP) times ours.
 
 ## 2026-12-25 · D025 (ACCEPTED) · Main results and what the paper may claim
 

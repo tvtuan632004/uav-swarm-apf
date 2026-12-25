@@ -89,7 +89,8 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | T20 | Bảng và hình cho bài báo từ kết quả chính (`scripts/make_paper_results.py`, D025) | Claude | Claude (người dùng cho phép) | Codex | Số nghiệm thu khớp; chạy lại ra `.tex` giống từng byte | 🔶 chờ Codex review |
 | T21 | Bản nháp đầy đủ đầu tiên cho ICUAS 2027 trong tệp mới `paper/icuas2027.tex` (IEEEtran conference, ≤ 4300 từ thân bài); `scripts/paper_margins.py`, `scripts/check_latex.py`; `main.tex` không đổi | Claude | Claude (người dùng cho phép) | Codex, rồi các tác giả | `check_latex.py` OK; mọi số có nguồn trong spec §6; test và ruff xanh | 🔶 chờ Codex review và tác giả (biên dịch LaTeX chưa thử) |
 | T22 | Sửa lần 1 bản nháp ICUAS: nhiễu deadlock của CBF-QP, C1 "should", khoảng cách giao cắt ρ_c và số lượt (D026), đo thời gian bộ điều khiển (`scripts/bench_methods.py`, D026), ký hiệu, tách phương trình (5), S3 trước S4 trong Table main | Claude | Claude (người dùng cho phép) | Codex, rồi các tác giả | `check_latex.py` OK, thân bài ≤ 4500 từ; test và ruff xanh | 🔶 chờ Codex review |
-| T23 | ROS 2 + PX4 SITL (sau khi cài Ubuntu; trước đây ghi là T20, rồi T22) | Claude | Codex | Claude | 5 UAV qua S1 trong Gazebo | ⬜ |
+| T23 | Đo lại thời gian bộ điều khiển trong các lượt vòng kín (S1-medium, N = 5–40, seed phát triển 0–4; `scripts/bench_methods.py`, D026); rút lại bảng đo vòng hở của T22; viết lại đoạn "Controller time"; `make_paper_results.py` mặc định không mô phỏng | Claude | Claude (người dùng cho phép) | Codex | Kiểm tra đồng nhất OK; test, ruff, `check_latex.py` xanh | 🔶 chờ Codex review |
+| T24 | ROS 2 + PX4 SITL (sau khi cài Ubuntu; trước đây ghi là T20, T22, rồi T23) | Claude | Codex | Claude | 5 UAV qua S1 trong Gazebo | ⬜ |
 
 ## 4. Lịch (tới mốc 31/1/2027) — đang đi trước khoảng 1,5 tuần
 
@@ -103,7 +104,7 @@ Trạng thái: ✅ xong · 🔶 xong code, chờ review chéo · 📝 spec+test 
 | 9–11 | 7–27/12 | T18 (thực nghiệm, ablation, quét a_max) | Bảng kết quả + CI 95% |
 | 12–13 | 28/12–10/1 | T21 (bản nháp ICUAS 2027, `paper/icuas2027.tex`) | Bài biên dịch được, ≤ 8 trang |
 | 14–16 | 11–31/1 | Vùng đệm, sửa theo góp ý thầy; mốc quyết định 31/1 | |
-| sau 1/2 | | T23 PX4 trên Ubuntu dual-boot | |
+| sau 1/2 | | T24 PX4 trên Ubuntu dual-boot | |
 
 Nếu trễ: cắt B5 trước, rồi thu hẹp ablation. Mốc 31/1 như đề cương.
 

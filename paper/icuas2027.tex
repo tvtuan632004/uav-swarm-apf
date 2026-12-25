@@ -628,14 +628,11 @@ Proposed, 283/0 for Proposed w/o cap, 300/0 for CBF-QP, 252/4 for flocking and 2
 Khatib APF. No method succeeded in S4 closed. All 9 QP solver failures of CBF-QP occurred
 in S4 closed, 3 with $N=10$ and 6 with $N=20$.
 
-\emph{Controller time.} On one core of an Intel i9-14900K with Python 3.12, one command for
-the whole swarm took a median of 0.27--0.37~ms for Proposed and 0.28--2.35~ms for CBF-QP as
-$N$ grew from 5 to 40 (400 calls per case at states near the reference in S1 scenes of
-development seeds 0--4; flocking and Khatib APF at most 0.56 and 0.22~ms). The 95th
-percentile of CBF-QP reached 91~ms at $N=40$ because OSQP did not converge within its
-iteration limit in 68 to 100 of the 400 calls per size, which never happened in the S1 main runs. Our law runs in
-Python and OSQP in C, and a distributed QP would cost less than this centralised one over
-all pairs.
+\emph{Controller time.} In closed-loop S1 runs ($N=5$ to 40, seeds 0--4) on one Intel
+i9-14900K core with Python 3.12, whole-swarm commands took a median of 0.29--0.38~ms for
+Proposed and 0.28--1.78~ms for CBF-QP (95th percentile at most 0.54 and 3.22~ms; no solver
+failure). Our law runs in Python and OSQP in C; a distributed QP would cost less than this
+centralised one over all pairs.
 
 \emph{Where the method loses.} Proposed is not better than CBF-QP in general. CBF-QP
 succeeded in every S1 and S2 run, in 709 of 900 core runs against 661 for Proposed, and in

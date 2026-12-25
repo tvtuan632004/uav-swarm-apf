@@ -177,8 +177,7 @@ the formulas of §3 and `docs/paper-notes.md` (T13f, T13h) and are not listed.
 | T22-1 | CBF-QP perturbation: input rotated by 90° to the left, weight 2.882 at rest, decay exp(−(‖v_i‖/0.3 m/s)²), weight tuned in [0, 3] (Protocol) | 90, 2.882, 0.3, 0, 3 | `hocbf.py` `nominal` (rotation (−u_y, u_x, 0), `deadlock_speed` default 0.3); main-core.yaml b4-17 `deadlock_gain: 2.882`; `configs/tuning/search*.yaml` (`deadlock_gain` 0.0–3.0) |
 | T22-2 | "Size of the effect": reference at 1.5 m/s, ρ_c = 0.4677 m (Analysis) | 1.5, 0.4677 | gen `ref_speed`; PM `damping_crossover` 0.467724, rounded down (derived set); D026 |
 | T22-3 | "88 of its 100 S1 runs with N = 10 at a_max = 5 came closer ... than ρ_c = 0.4677 m" (Results, ablation) | 88, 100, 10, 5, 0.4677 | PM `count_below` on main-core.jsonl (apf-13, S1-medium/N10/wedge/a5): 88 of 100; D026 |
-| T22-4 | controller time: i9-14900K, Python 3.12; medians 0.27–0.37 ms (Proposed), 0.28–2.35 ms (CBF-QP), N 5 to 40; 400 calls per case; seeds 0–4; flocking and Khatib at most 0.56 and 0.22 ms (Results) | 3.12, 0.27, 0.37, 0.28, 2.35, 5, 40, 400, 0, 4, 0.56, 0.22 | `scripts/bench_methods.py` output; D026 |
-| T22-5 | CBF-QP 95th percentile 91 ms at N = 40; OSQP did not converge in 68 to 100 of the 400 calls; never in the S1 main runs (Results) | 91, 40, 68, 100, 400 | D026; D025 (all 9 solver failures in S4 closed) |
+| T23-1 | controller time inside closed-loop S1 runs, N 5 to 40, seeds 0–4; i9-14900K, Python 3.12; median 0.29–0.38 ms (Proposed), 0.28–1.78 ms (CBF-QP); 95th percentile at most 0.54 and 3.22 ms; no solver failure (Results; replaces T22-4 and T22-5, withdrawn) | 5, 40, 0, 4, 3.12, 0.29, 0.38, 0.28, 1.78, 0.54, 3.22 | `scripts/bench_methods.py` output; D026 |
 
 ## T22 — First revision of the draft
 
@@ -235,7 +234,7 @@ for ρ < ρ_c and in a thin layer ρ > ρ_c′ near ρ₀, where both terms are 
 ρ_c and not just above, the count on synthetic rows (strict <, only the named config and
 cell), and ρ_c rounds to the value in the draft.
 
-### T22.3 Controller timing (`scripts/bench_methods.py`)
+### T22.3 Controller timing (`scripts/bench_methods.py`) — withdrawn, replaced by T23
 
 Methods from `configs/experiments/main-core.yaml` with their frozen hashes: Proposed
 (apf-13-cap, caps at a_max 5), CBF-QP (b4-17, a_max 5), flocking (b2-28), Khatib APF (b1-48),
@@ -250,3 +249,50 @@ method and N); median and 95th percentile in ms. The script prints the CPU, OS, 
 NumPy, SciPy and OSQP versions; the result is recorded in D026 with the machine and date.
 Run when the PC is idle (load checked before the run). Tests: statistics on known data,
 hashes and caps of the built controllers, refusal of seeds ≥ 1000, and a tiny run.
+
+## T23 — Controller time inside closed-loop runs
+
+- Spec, script, tests and the paragraph: Claude (user permission in chat) · Review: Codex
+- Start: main at 9ac1c2c. Why: the T22 timing used random open-loop states; OSQP hit its
+  iteration limit in 17–25% of those CBF-QP calls (never in the S1 main runs), and jumping
+  between unrelated states broke its warm start. The T22 timing is withdrawn (D026).
+- Unchanged: `src/`, configs, stored results; the paper changes only in "Controller time" and
+  in sentences that depend on it.
+
+### T23.1 Timing protocol (`scripts/bench_methods.py`)
+
+- Methods: Proposed (apf-13-cap), CBF-QP (b4-17), flocking (b2-28), Khatib APF (b1-48) from
+  `main-core.yaml`, hashes checked. Cells S1-medium, wedge, a_max 5, N = 5, 10, 20, 40;
+  development seeds 0–4 (seeds ≥ 1000 refused). 80 closed-loop runs, one at a time.
+- Each run is `experiments/runner.py::simulate_job` itself; only `runner.simulate` is
+  replaced for the run by a wrapper that passes a timing proxy of the controller. The proxy
+  times every whole-swarm call (`time.perf_counter_ns`) and forwards everything else, so the
+  controllers, the reset, the stop rule and the metrics are those of the experiments. The
+  original `simulate` is restored afterwards, also on error.
+- Single thread (BLAS/OpenMP variables set to 1 before NumPy is imported). The first 100 calls
+  of each run are discarded. Per run: outcome, timed calls, median, 95th and 99th percentile
+  (ms), solver failures (CBF-QP). Per method and N: outcomes, pooled calls and the same
+  percentiles over the pooled calls of the five runs.
+- Identity check: for one run per method (N = 5, seed 0) the timed row equals an untimed
+  `simulate_job` row in every field except `wall_s` and `call_ms_swarm`.
+- Output: printed table with CPU, OS, Python, NumPy, SciPy, OSQP; optional JSON outside the
+  repo (`--out`). Run when the PC is idle; record in D026, replacing the T22 table.
+- The random-state code of T22 and its tests are removed.
+- Tests: percentiles on known data; the random-state names are gone; the cells are
+  S1-medium/N{5,10,20,40}/wedge/a5; the proxy returns the same commands and forwards
+  attributes; `runner.simulate` is restored after an error; seeds ≥ 1000 refused (function and
+  command line); the proxied controllers are those `simulate_job` builds (caps of Proposed,
+  a_max and deadlock gain of CBF-QP; checked with a stand-in `simulate` that stops the job);
+  a timed Khatib APF run (N = 5, seed 0) equals the untimed run and `measure` discards the
+  first 100 calls; `same_row` ignores only `wall_s` and `call_ms_swarm`; `main` pools the
+  runs per method and N and returns 1 when an identity check differs.
+
+### T23.2 Paper and table script
+
+- "Controller time" is rewritten with the closed-loop numbers in at most 70 words, keeping the
+  limits (Python against OSQP in C, centralised QP over all pairs, a distributed QP would cost
+  less); the 91 ms and the non-convergence sentence are removed.
+- `scripts/make_paper_results.py`: the trajectory simulation runs only with `--trajectories`;
+  the default rebuild never simulates and leaves the trajectory figure as it is;
+  `--skip-trajectories` is removed. Test: the default `main` never calls `trajectory_panels`,
+  `--trajectories` calls it once.

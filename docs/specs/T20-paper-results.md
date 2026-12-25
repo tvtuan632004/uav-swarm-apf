@@ -15,6 +15,9 @@ the re-simulation of two development-seed runs for the trajectory figure (§3).
 
 `uv run python scripts/make_paper_results.py --results DIR --out paper`
 
+(T23: the trajectory runs of §3 are simulated only with `--trajectories`; without it the
+trajectory figure is left as it is.)
+
 ## 2. Validation (stop with exit code 1 before writing anything)
 
 1. Row counts 4500, 5000, 4000, 2000 and 500, every line valid JSON.

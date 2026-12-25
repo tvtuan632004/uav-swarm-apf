@@ -278,18 +278,23 @@ def write_jsonl(folder, data):
         (folder / f"{name}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _no_simulation(root=None):
+    raise AssertionError("the trajectory figure was simulated")
+
+
 def test_cli_is_deterministic_and_writes_nothing_on_failure(full, tmp_path, monkeypatch):
     results = tmp_path / "results"
     results.mkdir()
     write_jsonl(results, full)
+    monkeypatch.setattr(mpr, "trajectory_panels", _no_simulation)  # T23: not by default
     out_bad = tmp_path / "bad"
-    assert mpr.main(["--results", str(results), "--out", str(out_bad), "--skip-trajectories"]) == 1
+    assert mpr.main(["--results", str(results), "--out", str(out_bad)]) == 1
     assert not out_bad.exists()  # acceptance numbers differ: nothing written
 
     monkeypatch.setattr(mpr, "check_acceptance", lambda s: None)
     outs = [tmp_path / "a", tmp_path / "b"]
     for out in outs:
-        args = ["--results", str(results), "--out", str(out), "--skip-trajectories"]
+        args = ["--results", str(results), "--out", str(out)]
         assert mpr.main(args) == 0
     files = sorted(p.relative_to(outs[0]) for p in outs[0].rglob("*") if p.is_file())
     assert [str(f).replace("\\", "/") for f in files] == [
@@ -310,8 +315,34 @@ def test_cli_is_deterministic_and_writes_nothing_on_failure(full, tmp_path, monk
 
     (results / "main-unsat.jsonl").write_text("", encoding="utf-8")
     out_bad = tmp_path / "bad2"
-    assert mpr.main(["--results", str(results), "--out", str(out_bad), "--skip-trajectories"]) == 1
+    assert mpr.main(["--results", str(results), "--out", str(out_bad)]) == 1
     assert not out_bad.exists()  # validation failed: nothing written
+
+
+def test_cli_simulates_the_trajectory_figure_only_on_request(full, tmp_path, monkeypatch):
+    """T23: skipping the trajectory simulation is the default; --trajectories asks for it."""
+    results = tmp_path / "results"
+    results.mkdir()
+    write_jsonl(results, full)
+    monkeypatch.setattr(mpr, "check_acceptance", lambda s: None)
+    calls = []
+
+    class Asked(Exception):
+        pass
+
+    def asked(root=None):
+        calls.append(root)
+        raise Asked
+
+    monkeypatch.setattr(mpr, "trajectory_panels", asked)
+    assert mpr.main(["--results", str(results), "--out", str(tmp_path / "a")]) == 0
+    assert calls == []
+    with pytest.raises(Asked):
+        mpr.main(["--results", str(results), "--out", str(tmp_path / "b"), "--trajectories"])
+    assert len(calls) == 1
+    assert not mpr.build_parser().parse_args(["--results", "x"]).trajectories
+    with pytest.raises(SystemExit):
+        mpr.build_parser().parse_args(["--results", "x", "--skip-trajectories"])
 
 
 # ---------------------------------------------------------------- figures
