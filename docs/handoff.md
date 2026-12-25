@@ -3,6 +3,81 @@
 Mục mới nhất nằm trên cùng. Mỗi agent thêm một mục trước khi kết thúc phiên
 (theo mẫu trong AGENTS.md §5).
 
+## 2026-12-25 · T21 · Claude → Codex (review), các tác giả
+- Đã làm (người dùng cho phép Claude viết spec, bài, script và test trong nhiệm vụ này):
+  - Viết spec `docs/specs/T21-icuas-draft.md` trước. §6 là bảng "câu → nguồn" cho mọi con
+    số trong bài; một test kiểm tra mọi số của bài đều có trong bảng.
+  - `paper/icuas2027.tex`: bản nháp đầy đủ đầu tiên, IEEEtran `[conference]`, giả định 8 trang.
+    - Tóm tắt 179 từ. Thân bài 4109 từ (giới hạn 4300; không tính công thức, float, chú
+      thích, tài liệu tham khảo).
+    - Float: `tables/main`, `tables/tests`, `tables/ablation`, `figures/trajectories`,
+      `figures/amax`, và một bảng tham số viết trực tiếp trong bài. Số của các bảng amax,
+      scale và secondary được viết thành câu.
+    - Bốn đóng góp C1–C4. Mệnh đề 1 và 2 có chứng minh ngắn; phạm vi nêu ngay sau mỗi mệnh đề.
+    - Ba phương án tên bài nằm trong chú thích đầu tệp.
+  - `scripts/paper_margins.py`:
+    - Mệnh đề 1 cho S1 N5 với bộ tham số đã chốt (kiểm tra cả hai mã băm). Chỉ sinh kịch bản ở
+      seed phát triển 0–99, không mô phỏng, và từ chối seed ≥ 1000.
+    - Mệnh đề 2: S, ρ*, ρ** ở a_max 2, 3, 5. Kết quả khớp D019.
+  - `scripts/check_latex.py`, thay cho việc biên dịch vì máy không có LaTeX. Script kiểm tra:
+    - môi trường và dấu ngoặc cân bằng;
+    - mọi `\ref`, `\eqref`, `\label`, `\cite`, `\input` và `\includegraphics` đều trỏ tới thứ
+      có thật;
+    - số từ của tóm tắt và thân bài;
+    - mọi số thập phân và mọi số nguyên ≥ 10 đều có trong tệp nguồn hoặc trong tập DERIVED.
+  - `paper/references.bib`:
+    - thêm `chang2003gyro`, `sabattini2017gyro`, `smaili2024daf` (arXiv 2410.02903) và
+      `stellato2020osqp`;
+    - thêm DOI cho các mục đã có và được trích dẫn;
+    - mọi siêu dữ liệu lấy từ Crossref hoặc arXiv, có ghi chú nguồn cạnh mỗi mục.
+  - `tests/test_t21_icuas_draft.py` có 34 test, gồm cả một đối chứng âm: giảm chấn vật cản
+    theo vận tốc tương đối phá vỡ cận tốc độ của Mệnh đề 1.
+  - `plan.md`: định nghĩa lại T21 là bản nháp ICUAS.
+  - Không sửa `paper/main.tex`, `src/`, config, `paper/tables` hay `paper/figures`. Không mô
+    phỏng lượt nào.
+- Tests: 842/842 xanh. Lệnh: `uv run --no-sync pytest -q`, với `UV_PROJECT_ENVIRONMENT=.venv-codex`.
+  `ruff check .` và `ruff format --check .` sạch. `check_latex.py paper/icuas2027.tex` báo OK.
+- TODO còn mở trong bài (tác giả xử lý):
+  1. Tên tác giả, đơn vị, e-mail (`\author`).
+  2. Chọn một trong ba tên bài.
+  3. Lời cảm ơn và nguồn tài trợ.
+  4. Công bố sử dụng AI theo yêu cầu của IEEE: tên công cụ, phần nào, mức độ. Chú thích trong
+     bài ghi rằng Claude Code và Codex đã viết spec, code, test, script phân tích và bản nháp.
+  5. `TODO(Chang)`: câu về Chang và cộng sự 2003 viết khi chưa có tóm tắt, vì Crossref và
+     Semantic Scholar đều không có. Cần đọc bài gốc.
+  6. `TODO(Li)`: mô tả Li và cộng sự 2024 lấy lại từ `main.tex`, chưa đọc lại bài gốc.
+  7. `TODO(Han)`, 4 chỗ: các câu về Han và cộng sự 2025 chỉ dựa vào tóm tắt (PubMed PMID
+     40338705, DOI 10.1109/TCYB.2025.3565303).
+  8. Chưa biên dịch LaTeX, nên chưa biết:
+     - số trang thật;
+     - độ rộng bảng tham số và các phương trình dài (`multline`, `aligned`);
+     - `IEEEproof` và `\newtheorem{proposition}` có chạy đúng không;
+     - BibTeX có cảnh báo gì không, ví dụ với mục `@misc` của arXiv.
+- Điều tôi chưa chắc:
+  - Mô tả Wang 2017 (CBF) và Olfati-Saber 2006 dựa vào `main.tex` và docstring trong code,
+    không đọc lại bài gốc. Câu về Koren 1991 và Ge 2000 cũng vậy.
+  - Tham số kịch bản (bán kính, mật độ, kích thước S4, nhiễu vị trí xuất phát) lấy từ
+    `GeneratorParams` trong `generate.py`, và tôi coi đó là "config đã chốt". Các tệp
+    `main-*.yaml` không ghi lại những số này.
+  - Biên của Mệnh đề 1 cho S1 N5 tính trên seed phát triển 0–99, không phải seed chính
+    1000–1099. Muốn tính cho seed chính thì người dùng phải cho phép sinh kịch bản (vẫn không
+    mô phỏng) ở seed ≥ 1000.
+  - Bài viết "the uncapped law had none in 500 runs without saturation" cho main-unsat. Đó là
+    apf-13 ở a_max = ∞, trùng với Proposed vì cả hai cap đều tắt.
+  - "3 runs, all of Khatib APF" kết thúc ngoài slot thật ra cùng một seed (1044, S2 N10) ở ba
+    mức a_max.
+  - Đơn vị: μ tính bằng m, k_g bằng m⁻¹s⁻¹, Ω = k_g(1 + μ) với "lengths in metres". Cần
+    người đọc lại kiểm tra.
+  - Chứng minh Mệnh đề 2, bước (b), dùng cận trị riêng `w^T H_a v̂ ≤ k_a`, và Mệnh đề 1 (ii)
+    dùng lập luận Lipschitz địa phương. Tôi đã kiểm tra bằng tay, nhưng nên có người thứ hai
+    đọc lại.
+  - Câu so sánh với CBF-QP "each term of our law uses only graph neighbours, nearby UAVs and
+    nearby obstacles": đúng với từng số hạng, nhưng mỗi UAV vẫn cần biết c(t) và slot của mình.
+- Next:
+  - Codex review spec, bài, hai script và test theo spec.
+  - Tác giả biên dịch trong `paper/` (pdflatex, bibtex, pdflatex ×2), kiểm tra số trang,
+    điền các TODO và đọc ba bài Chang, Li, Han trước khi nộp.
+
 ## 2026-12-25 · T20 · Claude → Người dùng, Codex (review)
 - Lượt chạy chính (D024) đã xong đúng một lần ở `c7b4e17`, trong `C:\Setup\UAV-tuning`: từ
   23:57 ngày 24/12 đến 02:09 ngày 25/12 (2 giờ 12 phút). Có 16000 dòng, cây sạch, 0 dòng lỗi.
